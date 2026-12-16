@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Game, PlatformId, ThemeMode } from '@shared/types'
+import type { Collection, Game, PlatformId, Settings } from '@shared/types'
 import { PLATFORM_IDS, platformLabel } from '@shared/types'
 import { buildMatcher, filterAndSort, SORT_OPTIONS, type SortDir, type SortKey } from './lib/library'
 import { errorMessage } from './lib/format'
@@ -10,7 +10,9 @@ import { GameGrid } from './components/GameGrid'
 import { GameDetails } from './components/GameDetails'
 import { AddGamesDialog } from './components/AddGamesDialog'
 import { GameSettingsDialog } from './components/GameSettingsDialog'
-import { OptionsDialog } from './components/OptionsDialog'
+import { SettingsPage } from './components/SettingsPage'
+import { CollectionsPage } from './components/CollectionsPage'
+import { AddToCollectionDialog, CollectionNameDialog } from './components/CollectionDialogs'
 import { MessageBox, type MessageKind } from './components/win95'
 
 const api = window.api
@@ -23,6 +25,13 @@ interface ViewPrefs {
 
 const DEFAULT_PREFS: ViewPrefs = { sortKey: 'name', sortDir: 'asc', hiddenPlatforms: [] }
 
+/** Page ids in the navigation history (game ids are UUIDs, so no clash). */
+const SETTINGS_PAGE = 'settings'
+const COLLECTIONS_PAGE = 'collections'
+const COLLECTION_PREFIX = 'collection:'
+const isSpecialPage = (page: string): boolean =>
+  page === SETTINGS_PAGE || page === COLLECTIONS_PAGE || page.startsWith(COLLECTION_PREFIX)
+
 interface Message {
   title: string
   text: string
@@ -32,14 +41,24 @@ interface Message {
 export default function App(): JSX.Element {
   const [games, setGames] = useState<Game[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [theme, setTheme] = useState<ThemeMode>(() =>
-    window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  )
+  const [settings, setSettings] = useState<Settings>(() => ({
+    theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }))
+  const theme = settings.theme
   const [running, setRunning] = useState<Set<string>>(new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Page history for back/forward: null is the library grid, a string is a game's details page.
+  const [collections, setCollections] = useState<Collection[]>([])
+  // Page history for back/forward: null is the library grid; SETTINGS_PAGE, COLLECTIONS_PAGE and
+  // COLLECTION_PREFIX + id are those pages; any other string is a game's details page.
   const [nav, setNav] = useState<{ pages: (string | null)[]; index: number }>({ pages: [null], index: 0 })
-  const detailsId = nav.pages[nav.index]
+  const page = nav.pages[nav.index]
+  const onSettingsPage = page === SETTINGS_PAGE
+  const openCollectionId = page?.startsWith(COLLECTION_PREFIX) ? page.slice(COLLECTION_PREFIX.length) : null
+  const onCollectionsPage = page === COLLECTIONS_PAGE || openCollectionId !== null
+  const detailsId = page === null || isSpecialPage(page) ? null : page
+  const [collectionPicker, setCollectionPicker] = useState<string | null>(null)
+  const [nameDialog, setNameDialog] = useState<{ rename?: Collection } | null>(null)
+  const [deleteCollection, setDeleteCollection] = useState<Collection | null>(null)
   const navigate = useCallback((page: string | null) => {
     setNav((n) => (n.pages[n.index] === page ? n : { pages: [...n.pages.slice(0, n.index + 1), page], index: n.index + 1 }))
   }, [])
@@ -53,16 +72,15 @@ export default function App(): JSX.Element {
   const [removeId, setRemoveId] = useState<string | null>(null)
   const [message, setMessage] = useState<Message | null>(null)
   const [fetching, setFetching] = useState<Set<string>>(new Set())
-  const [optionsOpen, setOptionsOpen] = useState(false)
-  const [gridKey, setGridKey] = useState('')
+  const [bulkDelete, setBulkDelete] = useState<{ ids: string[]; done: (deleted: boolean) => void } | null>(null)
 
   // Initial load and live updates from the main process.
   useEffect(() => {
-    Promise.all([api.listGames(), api.getSettings(), api.getRunningGames(), api.getMetadataPending()]).then(
-      ([list, settings, ids, pending]) => {
+    Promise.all([api.listGames(), api.getSettings(), api.getRunningGames(), api.getMetadataPending(), api.listCollections()]).then(
+      ([list, saved, ids, pending, groups]) => {
         setGames(list)
-        setTheme(settings.theme)
-        setGridKey(settings.steamGridDbKey ?? '')
+        setSettings(saved)
+        setCollections(groups)
         setRunning(new Set(ids))
         setFetching(new Set(pending))
         setLoaded(true)
@@ -70,6 +88,7 @@ export default function App(): JSX.Element {
     )
     const offs = [
       api.onLibraryChanged(setGames),
+      api.onCollectionsChanged(setCollections),
       api.onRunningChanged((ids) => setRunning(new Set(ids))),
       api.onMetadataPending((ids) => setFetching(new Set(ids))),
       api.onLaunchError(({ message }) => setMessage({ title: 'Could not start game', text: message, kind: 'error' }))
@@ -81,11 +100,11 @@ export default function App(): JSX.Element {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  const toggleTheme = (): void => {
-    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    void api.setSettings({ theme: next })
-  }
+  /** Save settings. Simple choices show at once; the saved values then replace them. Rejects on error. */
+  const changeSettings = useCallback(async (patch: Partial<Settings>): Promise<void> => {
+    if (patch.steamGridDbKey === undefined) setSettings((s) => ({ ...s, ...patch }))
+    setSettings(await api.setSettings(patch))
+  }, [])
 
   const hiddenPlatforms = useMemo(() => new Set(prefs.hiddenPlatforms), [prefs.hiddenPlatforms])
   const matcher = useMemo(() => buildMatcher(query), [query])
@@ -118,17 +137,18 @@ export default function App(): JSX.Element {
     if (!loaded) return
     setNav((n) => {
       const ids = new Set(games.map((g) => g.id))
+      for (const c of collections) ids.add(COLLECTION_PREFIX + c.id)
       const pages: (string | null)[] = []
       let index = 0
       n.pages.forEach((page, i) => {
-        const keep = page === null || ids.has(page)
+        const keep = page === null || page === SETTINGS_PAGE || page === COLLECTIONS_PAGE || ids.has(page)
         if (keep && pages[pages.length - 1] !== page) pages.push(page)
         if (i === n.index) index = Math.max(0, pages.length - 1)
       })
       if (pages.length === 0) pages.push(null)
       return pages.length === n.pages.length ? n : { pages, index: Math.min(index, pages.length - 1) }
     })
-  }, [games, loaded])
+  }, [games, collections, loaded])
 
   // Mouse back/forward side buttons and Alt+Left/Right move through the page history.
   useEffect(() => {
@@ -160,12 +180,12 @@ export default function App(): JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || document.querySelector('.dialog')) return
-      if (detailsId) setDetailsId(null)
+      if (page) navigate(null)
       else setSelectedId(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [detailsId])
+  }, [page, navigate])
 
   const run = useCallback(async (title: string, action: () => Promise<unknown>) => {
     try {
@@ -188,11 +208,17 @@ export default function App(): JSX.Element {
 
   const settingsGame = settingsId ? games.find((g) => g.id === settingsId) : undefined
   const removeGame = removeId ? games.find((g) => g.id === removeId) : undefined
+  const collectionPickerGame = collectionPicker ? games.find((g) => g.id === collectionPicker) : undefined
   const sortLabel = SORT_OPTIONS.find((o) => o.key === prefs.sortKey)?.label ?? ''
 
+  /** Ask before deleting several games; resolves true once they are deleted. */
+  const deleteGames = (ids: string[]): Promise<boolean> =>
+    new Promise((resolve) => setBulkDelete({ ids, done: resolve }))
+  const bulkNames = bulkDelete ? games.filter((g) => bulkDelete.ids.includes(g.id)).map((g) => g.name) : []
+
   return (
-    <div className="app window">
-      <TitleBar theme={theme} onToggleTheme={toggleTheme} onOpenOptions={() => setOptionsOpen(true)} />
+    <div className="app window" data-card-size={settings.cardSize ?? 'medium'}>
+      <TitleBar />
 
       <div className="workspace">
         <Sidebar
@@ -217,10 +243,42 @@ export default function App(): JSX.Element {
           activeGameId={detailsGame?.id ?? null}
           onOpenGame={openGame}
           onAddGames={() => setAddOpen(true)}
+          page={onSettingsPage ? 'settings' : onCollectionsPage ? 'collections' : page === null ? 'home' : 'game'}
+          onHome={() => navigate(null)}
+          onOpenCollections={() => navigate(COLLECTIONS_PAGE)}
+          onOpenSettings={() => navigate(SETTINGS_PAGE)}
         />
 
         <main className="content sunken">
-          {!loaded ? null : detailsGame ? (
+          {!loaded ? null : onSettingsPage ? (
+            <SettingsPage settings={settings} games={games} onChangeSettings={changeSettings} onDeleteGames={deleteGames} run={run} />
+          ) : onCollectionsPage ? (
+            <CollectionsPage
+              collections={collections}
+              games={games}
+              openId={openCollectionId}
+              onOpen={(id) => navigate(COLLECTION_PREFIX + id)}
+              onBack={() => navigate(COLLECTIONS_PAGE)}
+              onNew={() => setNameDialog({})}
+              onRename={(c) => setNameDialog({ rename: c })}
+              onDelete={setDeleteCollection}
+              onRemoveGame={(c, gameId) =>
+                void run('Could not update the collection', () =>
+                  api.setGameCollections(
+                    gameId,
+                    collections.filter((x) => x.id !== c.id && x.gameIds.includes(gameId)).map((x) => x.id)
+                  )
+                )
+              }
+              filter={(list) => filterAndSort(list, { matcher, hiddenPlatforms, sortKey: prefs.sortKey, sortDir: prefs.sortDir })}
+              selectedId={selectedId}
+              running={running}
+              onSelect={setSelectedId}
+              onPlay={play}
+              onStop={stop}
+              onDetails={openGame}
+            />
+          ) : detailsGame ? (
             <GameDetails
               game={detailsGame}
               running={running.has(detailsGame.id)}
@@ -230,6 +288,8 @@ export default function App(): JSX.Element {
               fetching={fetching.has(detailsGame.id)}
               onOpenSettings={() => setSettingsId(detailsGame.id)}
               onToggleFavorite={() => run('Could not update favorites', () => api.updateGame(detailsGame.id, { favorite: !detailsGame.favorite }))}
+              onAddToCollection={() => setCollectionPicker(detailsGame.id)}
+              collectionCount={collections.filter((c) => c.gameIds.includes(detailsGame.id)).length}
             />
           ) : (
             <GameGrid
@@ -264,7 +324,11 @@ export default function App(): JSX.Element {
               ? `Looking up details for ${fetching.size} game${fetching.size === 1 ? '' : 's'}...`
               : detailsGame
               ? `${detailsGame.name} (${platformLabel(detailsGame.platform)})`
-              : 'Ready'}
+              : onSettingsPage
+                ? 'Settings'
+                : onCollectionsPage
+                  ? `${collections.length} collection${collections.length === 1 ? '' : 's'}`
+                  : 'Ready'}
         </div>
       </footer>
 
@@ -278,8 +342,90 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {optionsOpen && (
-        <OptionsDialog steamGridDbKey={gridKey} onClose={() => setOptionsOpen(false)} onSaved={setGridKey} />
+      {collectionPickerGame && (
+        <AddToCollectionDialog game={collectionPickerGame} collections={collections} onClose={() => setCollectionPicker(null)} />
+      )}
+
+      {nameDialog && (
+        <CollectionNameDialog
+          title={nameDialog.rename ? 'Rename collection' : 'New collection'}
+          initial={nameDialog.rename?.name}
+          confirmLabel={nameDialog.rename ? 'Rename' : 'Create'}
+          onClose={() => setNameDialog(null)}
+          onSubmit={async (name) => {
+            if (nameDialog.rename) await api.renameCollection(nameDialog.rename.id, name)
+            else navigate(COLLECTION_PREFIX + (await api.createCollection(name)).id)
+          }}
+        />
+      )}
+
+      {deleteCollection && (
+        <MessageBox
+          title="Delete collection"
+          kind="warning"
+          danger
+          confirmLabel="Delete"
+          onClose={() => setDeleteCollection(null)}
+          onConfirm={async () => {
+            const c = deleteCollection
+            setDeleteCollection(null)
+            await run('Could not delete the collection', async () => {
+              await api.deleteCollection(c.id)
+              navigate(COLLECTIONS_PAGE)
+            })
+          }}
+        >
+          Delete the collection <b>{deleteCollection.name}</b>?
+          <br />
+          Only the collection is deleted. Its games stay in your library.
+        </MessageBox>
+      )}
+
+      {bulkDelete && (
+        <MessageBox
+          title="Delete games"
+          kind="warning"
+          danger
+          confirmLabel={bulkNames.length === games.length ? 'Delete all' : 'Delete'}
+          onClose={() => {
+            bulkDelete.done(false)
+            setBulkDelete(null)
+          }}
+          onConfirm={async () => {
+            const { ids, done } = bulkDelete
+            setBulkDelete(null)
+            let ok = true
+            await run('Could not delete games', async () => {
+              try {
+                await api.removeGames(ids)
+              } catch (err) {
+                ok = false
+                throw err
+              }
+            })
+            done(ok)
+          }}
+        >
+          {bulkNames.length === games.length ? (
+            <>
+              Delete <b>all {games.length} games</b> from your library?
+            </>
+          ) : bulkNames.length === 1 ? (
+            <>
+              Delete <b>{bulkNames[0]}</b> from your library?
+            </>
+          ) : (
+            <>
+              Delete these <b>{bulkNames.length} games</b> from your library?
+              <span className="delete-confirm-list">
+                {bulkNames.slice(0, 8).join(', ')}
+                {bulkNames.length > 8 ? `, and ${bulkNames.length - 8} more` : ''}
+              </span>
+            </>
+          )}
+          <br />
+          The games stay installed; their library entries, play time and images are deleted. A backup of the library is saved first.
+        </MessageBox>
       )}
 
       {settingsGame && (

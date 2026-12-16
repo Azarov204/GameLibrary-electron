@@ -14,6 +14,9 @@ interface DetailsProps {
   onStop: () => void
   onOpenSettings: () => void
   onToggleFavorite: () => void
+  onAddToCollection: () => void
+  /** How many collections the game is in. */
+  collectionCount: number
 }
 
 export function GameDetails(props: DetailsProps): JSX.Element {
@@ -62,6 +65,12 @@ export function GameDetails(props: DetailsProps): JSX.Element {
           </Button>
         )}
         <span className="toolbar-fill" />
+        <Button
+          onClick={props.onAddToCollection}
+          title={props.collectionCount ? `In ${props.collectionCount} collection${props.collectionCount === 1 ? '' : 's'}` : undefined}
+        >
+          + Add to collection{props.collectionCount ? ` (${props.collectionCount})` : ''}
+        </Button>
         <Button onClick={props.onOpenSettings}>⚙ Settings...</Button>
       </div>
 

@@ -1,8 +1,9 @@
 // IPC handlers backing the `window.api` surface exposed by the preload script.
-import { BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import type { EditableGameFields, Game, ImageKind, NewGameInput, Settings, WindowAction } from '@shared/types'
+import { dirname } from 'node:path'
+import type { AppInfo, EditableGameFields, Game, ImageKind, NewGameInput, Settings, WindowAction } from '@shared/types'
 import { IMAGE_KINDS, isPlatformId } from '@shared/types'
 import type { LibraryStore } from './store'
 import type { GameLauncher } from './launcher'
@@ -55,7 +56,12 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
     }
     broadcastLibrary()
     // Details and artwork are looked up in the background; the UI updates as they arrive.
-    for (const game of added) metadata.fetch(game.id, false).catch(() => undefined)
+    // With lookups turned off in Settings, games still get their executable's icon.
+    const lookUp = store.getSettings().fetchOnAdd !== false
+    for (const game of added) {
+      if (lookUp) metadata.fetch(game.id, false).catch(() => undefined)
+      else void metadata.useExeIconIfNone(game.id)
+    }
     return added
   })
 
@@ -83,6 +89,60 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
     broadcastLibrary()
   })
 
+  ipcMain.handle('library:remove-many', (_e, ids: unknown) => {
+    if (!Array.isArray(ids) || ids.length === 0) throw new Error('No games were selected.')
+    store.removeMany(ids.map((id) => assertString(id, 'game id')))
+    broadcastLibrary()
+  })
+
+  const idList = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && !!v) : []
+
+  ipcMain.handle('collections:list', () => store.listCollections())
+  ipcMain.handle('collections:create', (_e, name: unknown, gameIds: unknown) => {
+    const c = store.createCollection(name, idList(gameIds))
+    broadcastLibrary()
+    return c
+  })
+  ipcMain.handle('collections:rename', (_e, id: unknown, name: unknown) => {
+    const c = store.renameCollection(assertString(id, 'collection id'), name)
+    broadcastLibrary()
+    return c
+  })
+  ipcMain.handle('collections:delete', (_e, id: unknown) => {
+    store.deleteCollection(assertString(id, 'collection id'))
+    broadcastLibrary()
+  })
+  ipcMain.handle('collections:set-for-game', (_e, gameId: unknown, ids: unknown) => {
+    store.setGameCollections(assertString(gameId, 'game id'), idList(ids))
+    broadcastLibrary()
+  })
+
+  ipcMain.handle('metadata:fill-missing', () => {
+    void metadata.fillMissingArtwork()
+  })
+
+  const appInfo = (): AppInfo => {
+    const backups = store.backupStatus()
+    return {
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      dataFolder: app.getPath('userData'),
+      backupCount: backups.count,
+      lastBackup: backups.last
+    }
+  }
+  ipcMain.handle('app:info', () => appInfo())
+  ipcMain.handle('data:backup-now', () => {
+    store.backupNow()
+    return appInfo()
+  })
+  ipcMain.handle('data:open-folder', async (_e, which: unknown) => {
+    const folder = which === 'backups' ? store.backupsDir : app.getPath('userData')
+    const error = await shell.openPath(folder)
+    if (error) throw new Error(error)
+  })
+
   ipcMain.handle('library:set-image', async (_e, id: unknown, kind: unknown) => {
     const gameId = assertString(id, 'game id')
     const imageKind = assertImageKind(kind)
@@ -103,9 +163,24 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
     return game
   })
 
-  ipcMain.handle('dialog:pick-executable', () =>
+  /** The games folder from Settings, if it still exists: where Add games starts browsing. */
+  const gamesFolder = (): string | undefined => {
+    const folder = store.getSettings().gamesFolder
+    return folder && existsSync(folder) ? folder : undefined
+  }
+
+  const startingPoint = (path: unknown): string | undefined => {
+    if (typeof path !== 'string' || !path) return undefined
+    if (existsSync(path)) return path
+    const dir = dirname(path)
+    return existsSync(dir) ? dir : undefined
+  }
+
+  ipcMain.handle('dialog:pick-executable', (_e, current: unknown) =>
     openDialog({
       title: 'Choose a game executable',
+      // Changing a game's executable starts at the current one (its folder if the file is gone).
+      defaultPath: startingPoint(current) ?? gamesFolder(),
       properties: ['openFile'],
       filters:
         process.platform === 'win32'
@@ -114,8 +189,12 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
     })
   )
 
-  ipcMain.handle('dialog:pick-folder', (_e, title: unknown) =>
-    openDialog({ title: typeof title === 'string' ? title : 'Choose a folder', properties: ['openDirectory'] })
+  ipcMain.handle('dialog:pick-folder', (_e, title: unknown, forGames: unknown) =>
+    openDialog({
+      title: typeof title === 'string' ? title : 'Choose a folder',
+      defaultPath: forGames === true ? gamesFolder() : undefined,
+      properties: ['openDirectory']
+    })
   )
 
   const inLibrary = (p: string): boolean => store.hasExecutable(p)
@@ -123,27 +202,16 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
   ipcMain.handle('scan:file', (_e, path: unknown) => inspectExecutable(assertString(path, 'path'), inLibrary))
   ipcMain.handle('scan:folder', (_e, path: unknown) => scanFolder(assertString(path, 'path'), inLibrary))
 
-  ipcMain.handle('game:launch', (_e, id: unknown) => launcher.launch(assertString(id, 'game id')))
+  ipcMain.handle('game:launch', async (_e, id: unknown) => {
+    await launcher.launch(assertString(id, 'game id'))
+    if (store.getSettings().minimizeOnLaunch) getWindow()?.minimize()
+  })
   ipcMain.handle('game:stop', (_e, id: unknown) => launcher.stop(assertString(id, 'game id')))
   ipcMain.handle('game:running', () => launcher.runningIds())
   ipcMain.handle('game:show-in-folder', (_e, id: unknown) => {
     const game = store.get(assertString(id, 'game id'))
     if (!game?.executablePath) throw new Error('No executable is set for this game.')
     shell.showItemInFolder(game.executablePath)
-  })
-  ipcMain.handle('game:open-save-folder', async (_e, id: unknown) => {
-    const game = store.get(assertString(id, 'game id'))
-    if (!game?.saveFolder) throw new Error('No save folder is set for this game.')
-    if (!existsSync(game.saveFolder)) throw new Error(`The save folder no longer exists:\n${game.saveFolder}`)
-    const error = await shell.openPath(game.saveFolder)
-    if (error) throw new Error(error)
-  })
-  ipcMain.handle('game:find-save-folder', async (_e, id: unknown) => {
-    const gameId = assertString(id, 'game id')
-    if (!(await metadata.findSave(gameId))) {
-      throw new Error("Couldn't find this game's save folder. PCGamingWiki may not list it, or the game hasn't created it yet (try after playing once). You can choose it yourself instead.")
-    }
-    return store.get(gameId)
   })
   ipcMain.handle('library:fetch-image', async (_e, id: unknown, kind: unknown) => {
     const gameId = assertString(id, 'game id')

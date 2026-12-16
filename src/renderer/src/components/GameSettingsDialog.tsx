@@ -160,52 +160,17 @@ export function GameSettingsDialog({ game, fetching, onClose, onRemove, run }: P
                 <Button
                   onClick={() =>
                     act('exe', 'Could not change the executable', async () => {
-                      const path = await api.pickExecutable()
+                      const path = await api.pickExecutable(game.executablePath || undefined)
                       if (path) await api.updateGame(game.id, { executablePath: path })
                     })
                   }
                 >
-                  Change...
+                  Change
                 </Button>
                 <Button disabled={!game.executablePath} onClick={() => act('exe-open', 'Could not open folder', () => api.showInFolder(game.id))}>
                   Open folder
                 </Button>
                 <Button disabled={!game.executablePath} onClick={() => act('exe-clear', 'Could not clear', () => api.updateGame(game.id, { executablePath: '' }))}>
-                  Clear
-                </Button>
-              </div>
-            </div>
-
-            <div className="location">
-              <div className="settings-row-title">Save files</div>
-              <code className="path sunken" title={game.saveFolder}>
-                {game.saveFolder ?? (fetching ? 'Looking up...' : 'Not found')}
-              </code>
-              <div className="button-row-left">
-                <Button
-                  variant="primary"
-                  disabled={!game.saveFolder}
-                  onClick={() => act('save-open', 'Could not open save folder', () => api.openSaveFolder(game.id))}
-                >
-                  Open save folder
-                </Button>
-                <Button
-                  onClick={() =>
-                    act('save-pick', 'Could not change the save folder', async () => {
-                      const path = await api.pickFolder(`Choose where ${game.name} keeps its save files`)
-                      if (path) await api.updateGame(game.id, { saveFolder: path })
-                    })
-                  }
-                >
-                  Change...
-                </Button>
-                <Button
-                  disabled={busy === 'save-find' || fetching}
-                  onClick={() => act('save-find', 'Save folder not found', () => api.findSaveFolder(game.id))}
-                >
-                  {busy === 'save-find' ? 'Searching...' : 'Find automatically'}
-                </Button>
-                <Button disabled={!game.saveFolder} onClick={() => act('save-clear', 'Could not clear', () => api.updateGame(game.id, { saveFolder: '' }))}>
                   Clear
                 </Button>
               </div>

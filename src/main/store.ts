@@ -11,15 +11,19 @@ import {
   writeFileSync
 } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
-import type { EditableGameFields, Game, ImageKind, NewGameInput, Settings } from '@shared/types'
-import { IMAGE_FIELD, IMAGE_KINDS, isPlatformId } from '@shared/types'
+import { randomUUID } from 'node:crypto'
+import type { Collection, EditableGameFields, Game, ImageKind, NewGameInput, Settings } from '@shared/types'
+import { CARD_SIZES, IMAGE_FIELD, IMAGE_KINDS, isPlatformId } from '@shared/types'
 import type { GameMetadata } from './metadata'
 
 interface LibraryFile {
   version: 1
   games: Game[]
+  collections: Collection[]
   settings: Settings
 }
+
+const MAX_COLLECTION_NAME = 60
 
 /** Sortable local timestamp for file names, e.g. 20261216-151530-123. */
 function stamp(): string {
@@ -107,13 +111,21 @@ export class LibraryStore {
     const parsed = JSON.parse(text.replace(/^﻿/, '')) as Partial<LibraryFile>
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.games)) throw new Error('Not a library file')
     const games = parsed.games
-    // Launchers that were removed from the list fall back to "Other".
-    for (const g of games) if (!isPlatformId(g.platform)) g.platform = 'other'
-    return { version: 1, games, settings: { ...this.defaults, ...parsed.settings } }
+    for (const g of games) {
+      // Launchers that were removed from the list fall back to "Other".
+      if (!isPlatformId(g.platform)) g.platform = 'other'
+      // Save folders are no longer tracked.
+      delete (g as Game & { saveFolder?: string }).saveFolder
+    }
+    const gameIds = new Set(games.map((g) => g.id))
+    const collections = (Array.isArray(parsed.collections) ? parsed.collections : [])
+      .filter((c): c is Collection => !!c && typeof c.id === 'string' && typeof c.name === 'string')
+      .map((c) => ({ ...c, gameIds: Array.isArray(c.gameIds) ? c.gameIds.filter((id) => gameIds.has(id)) : [] }))
+    return { version: 1, games, collections, settings: { ...this.defaults, ...parsed.settings } }
   }
 
   private load(): LibraryFile {
-    const empty: LibraryFile = { version: 1, games: [], settings: { ...this.defaults } }
+    const empty: LibraryFile = { version: 1, games: [], collections: [], settings: { ...this.defaults } }
     const text = this.readText() // throws rather than pretending the library is empty
     if (text === null) return empty
     try {
@@ -242,7 +254,6 @@ export class LibraryStore {
       }
       game.executablePath = exe
     }
-    if ('saveFolder' in patch) game.saveFolder = optionalText(patch.saveFolder, 1000)
     this.save()
     return structuredClone(game)
   }
@@ -273,10 +284,97 @@ export class LibraryStore {
   }
 
   remove(id: string): void {
-    const game = this.mustFind(id)
-    for (const kind of IMAGE_KINDS) this.deleteImage(game[IMAGE_FIELD[kind]])
-    this.data.games = this.data.games.filter((g) => g.id !== id)
+    this.removeMany([id])
+  }
+
+  /** Remove several games with a single save (and so a single 'before-removal' backup). */
+  removeMany(ids: string[]): void {
+    this.sync()
+    const doomed = new Set(ids)
+    const removed = this.data.games.filter((g) => doomed.has(g.id))
+    if (!removed.length) throw new Error('Those games are no longer in the library.')
+    this.data.games = this.data.games.filter((g) => !doomed.has(g.id))
+    for (const c of this.data.collections) c.gameIds = c.gameIds.filter((id) => !doomed.has(id))
+    // Save first: the backup taken by save() still lists the removed games and their images' names.
     this.save()
+    for (const game of removed) for (const kind of IMAGE_KINDS) this.deleteImage(game[IMAGE_FIELD[kind]])
+  }
+
+  // ---------- Collections ----------
+
+  listCollections(): Collection[] {
+    this.sync()
+    return structuredClone(this.data.collections)
+  }
+
+  private cleanCollectionName(name: unknown, exceptId?: string): string {
+    const clean = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, MAX_COLLECTION_NAME) : ''
+    if (!clean) throw new Error('Give the collection a name.')
+    const taken = this.data.collections.some((c) => c.id !== exceptId && c.name.toLowerCase() === clean.toLowerCase())
+    if (taken) throw new Error(`There is already a collection called "${clean}".`)
+    return clean
+  }
+
+  private mustFindCollection(id: string): Collection {
+    const c = this.data.collections.find((x) => x.id === id)
+    if (!c) throw new Error('That collection no longer exists.')
+    return c
+  }
+
+  createCollection(name: unknown, gameIds: string[] = []): Collection {
+    this.sync()
+    const known = new Set(this.data.games.map((g) => g.id))
+    const collection: Collection = {
+      id: randomUUID(),
+      name: this.cleanCollectionName(name),
+      gameIds: [...new Set(gameIds)].filter((id) => known.has(id)),
+      createdAt: new Date().toISOString()
+    }
+    this.data.collections.push(collection)
+    this.save()
+    return structuredClone(collection)
+  }
+
+  renameCollection(id: string, name: unknown): Collection {
+    this.sync()
+    const c = this.mustFindCollection(id)
+    c.name = this.cleanCollectionName(name, id)
+    this.save()
+    return structuredClone(c)
+  }
+
+  deleteCollection(id: string): void {
+    this.sync()
+    this.mustFindCollection(id)
+    this.data.collections = this.data.collections.filter((c) => c.id !== id)
+    this.save()
+  }
+
+  /** Put a game in exactly these collections (and take it out of all others). */
+  setGameCollections(gameId: string, collectionIds: string[]): void {
+    this.sync()
+    this.mustFind(gameId)
+    const wanted = new Set(collectionIds)
+    for (const c of this.data.collections) {
+      const has = c.gameIds.includes(gameId)
+      if (wanted.has(c.id) && !has) c.gameIds.push(gameId)
+      else if (!wanted.has(c.id) && has) c.gameIds = c.gameIds.filter((id) => id !== gameId)
+    }
+    this.save()
+  }
+
+  /** Copy library.json to the backups folder now. */
+  backupNow(): void {
+    this.sync()
+    this.backup('manual')
+  }
+
+  backupStatus(): { count: number; last?: string } {
+    const files = readdirSync(this.backupsDir)
+      .filter((f) => /^library-\d.*\.json$/.test(f))
+      .sort()
+    const last = files.length ? statSync(join(this.backupsDir, files[files.length - 1])).mtime.toISOString() : undefined
+    return { count: files.length, last }
   }
 
   setImage(id: string, kind: ImageKind, sourcePath: string): Game {
@@ -339,6 +437,14 @@ export class LibraryStore {
   setSettings(patch: Partial<Settings>): Settings {
     this.sync()
     if (patch.theme === 'light' || patch.theme === 'dark') this.data.settings.theme = patch.theme
+    const s = this.data.settings
+    if (patch.cardSize && (CARD_SIZES as readonly string[]).includes(patch.cardSize)) s.cardSize = patch.cardSize
+    if (typeof patch.minimizeOnLaunch === 'boolean') s.minimizeOnLaunch = patch.minimizeOnLaunch
+    if (typeof patch.fetchOnAdd === 'boolean') s.fetchOnAdd = patch.fetchOnAdd
+    if (typeof patch.gamesFolder === 'string') {
+      if (patch.gamesFolder) s.gamesFolder = resolve(patch.gamesFolder)
+      else delete s.gamesFolder
+    }
     if (typeof patch.steamGridDbKey === 'string') {
       const key = patch.steamGridDbKey.trim().slice(0, 200)
       if (key) this.data.settings.steamGridDbKey = key

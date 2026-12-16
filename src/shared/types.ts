@@ -1,14 +1,18 @@
 // Types and constants shared by the main process, preload script and renderer.
 
+/** Alphabetical by label, with Other last. Every launcher list in the UI uses this order. */
 export const PLATFORMS = [
-  { id: 'steam', label: 'Steam' },
+  { id: 'amazon', label: 'Amazon Games' },
+  { id: 'battlenet', label: 'Battle.net' },
+  { id: 'ea', label: 'EA App' },
   { id: 'epic', label: 'Epic Games' },
   { id: 'gog', label: 'GOG' },
-  { id: 'ea', label: 'EA App' },
-  { id: 'ubisoft', label: 'Ubisoft Connect' },
-  { id: 'battlenet', label: 'Battle.net' },
-  { id: 'xbox', label: 'Xbox' },
+  { id: 'riot', label: 'Riot Client' },
+  { id: 'rockstar', label: 'Rockstar Games' },
+  { id: 'steam', label: 'Steam' },
   { id: 'torrent', label: 'Torrent' },
+  { id: 'ubisoft', label: 'Ubisoft Connect' },
+  { id: 'xbox', label: 'Xbox' },
   { id: 'other', label: 'Other' }
 ] as const
 
@@ -36,8 +40,6 @@ export interface Game {
   platform: PlatformId
   /** Empty when the user cleared it. */
   executablePath: string
-  /** Folder holding the game's save files, found online or set by the user. */
-  saveFolder?: string
   favorite?: boolean
   /** File names inside the app's image store (served via the image protocol). */
   coverImage?: string
@@ -60,8 +62,18 @@ export interface Game {
   addedAt: string
 }
 
+/** A user-made group of games. A game can be in any number of collections. */
+export interface Collection {
+  id: string
+  name: string
+  /** In the order they were added. */
+  gameIds: string[]
+  /** ISO timestamp */
+  createdAt: string
+}
+
 /** What the user may change. Details like developer or release date come from the online source only. */
-export type EditableGameFields = Pick<Game, 'name' | 'platform' | 'favorite' | 'executablePath' | 'saveFolder'>
+export type EditableGameFields = Pick<Game, 'name' | 'platform' | 'favorite' | 'executablePath'>
 
 export interface GameCandidate {
   executablePath: string
@@ -90,8 +102,19 @@ export interface NewGameInput {
 
 export type ThemeMode = 'light' | 'dark'
 
+export const CARD_SIZES = ['small', 'medium', 'large'] as const
+export type CardSize = (typeof CARD_SIZES)[number]
+
 export interface Settings {
   theme: ThemeMode
+  /** Size of the cards in the library grid. */
+  cardSize?: CardSize
+  /** Where Add games starts browsing, e.g. the folder games are downloaded or installed to. */
+  gamesFolder?: string
+  /** Minimize Game Library when a game starts. */
+  minimizeOnLaunch?: boolean
+  /** Look up details, artwork and save folders when games are added (default on). */
+  fetchOnAdd?: boolean
   /** Optional personal SteamGridDB API key, the second source for artwork after Steam. */
   steamGridDbKey?: string
   /** Set once games added before logos, Steam icons and save folders existed have been looked up again. */
@@ -112,6 +135,16 @@ export const IMAGE_FIELD = {
 
 export type WindowAction = 'minimize' | 'maximize' | 'close'
 
+export interface AppInfo {
+  version: string
+  electron: string
+  dataFolder: string
+  backupCount: number
+  lastBackup?: string
+}
+
+export type DataFolder = 'data' | 'backups'
+
 export interface LaunchError {
   gameId: string
   message: string
@@ -124,22 +157,37 @@ export interface LibraryApi {
   addGames(inputs: NewGameInput[]): Promise<Game[]>
   updateGame(id: string, patch: Partial<EditableGameFields>): Promise<Game>
   removeGame(id: string): Promise<void>
+  /** Remove several games at once (one backup is taken first). */
+  removeGames(ids: string[]): Promise<void>
+  listCollections(): Promise<Collection[]>
+  /** Rejects if the name is empty or already used. */
+  createCollection(name: string, gameIds?: string[]): Promise<Collection>
+  renameCollection(id: string, name: string): Promise<Collection>
+  deleteCollection(id: string): Promise<void>
+  /** Put a game in exactly these collections. */
+  setGameCollections(gameId: string, collectionIds: string[]): Promise<void>
+  onCollectionsChanged(cb: (collections: Collection[]) => void): () => void
+  /** Look up artwork again for every game that is missing some. */
+  fillMissingArtwork(): Promise<void>
+  getAppInfo(): Promise<AppInfo>
+  openDataFolder(which: DataFolder): Promise<void>
+  /** Copy library.json to the backups folder now. */
+  backupNow(): Promise<AppInfo>
   /** Opens a file picker; resolves null if the user cancelled. */
   setGameImage(id: string, kind: ImageKind): Promise<Game | null>
   clearGameImage(id: string, kind: ImageKind): Promise<Game>
   /** Download the image again from the online source, replacing the current one. Rejects if none is found. */
   fetchGameImage(id: string, kind: ImageKind): Promise<Game>
-  pickExecutable(): Promise<string | null>
-  pickFolder(title?: string): Promise<string | null>
+  /** Opens in the folder of `current` when given, otherwise in the games folder from Settings. */
+  pickExecutable(current?: string): Promise<string | null>
+  /** With forGames, browsing starts in the games folder from Settings. */
+  pickFolder(title?: string, forGames?: boolean): Promise<string | null>
   inspectExecutable(path: string): Promise<GameCandidate>
   scanFolder(path: string): Promise<ScanResult>
   launchGame(id: string): Promise<void>
   stopGame(id: string): Promise<void>
   getRunningGames(): Promise<string[]>
   showInFolder(id: string): Promise<void>
-  openSaveFolder(id: string): Promise<void>
-  /** Look the save folder up online and check it exists. Rejects if it can't be found. */
-  findSaveFolder(id: string): Promise<Game>
   /** Look the game up online again, replacing its details. Rejects if no match is found. */
   refreshMetadata(id: string): Promise<Game>
   getMetadataPending(): Promise<string[]>

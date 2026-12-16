@@ -52,7 +52,7 @@ export function AddGamesDialog({
 
   const scanFolder = async (): Promise<void> => {
     setError(null)
-    const path = await window.api.pickFolder('Choose a folder to scan for games')
+    const path = await window.api.pickFolder('Choose a folder to scan for games', true)
     if (!path) return
     const previousPhase = phase
     setPhase('scanning')

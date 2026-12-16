@@ -43,7 +43,11 @@ function start(): void {
   const send = (channel: string, payload: unknown): void => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload)
   }
-  const broadcastLibrary = (): void => send('library:changed', store.list())
+  // Collections hold game ids, so they are sent along with every library change.
+  const broadcastLibrary = (): void => {
+    send('library:changed', store.list())
+    send('collections:changed', store.listCollections())
+  }
 
   const launcher = new GameLauncher(store, {
     libraryChanged: broadcastLibrary,

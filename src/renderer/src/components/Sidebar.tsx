@@ -19,6 +19,11 @@ interface SidebarProps {
   activeGameId: string | null
   onOpenGame: (id: string) => void
   onAddGames: () => void
+  /** Which page is showing, to highlight its button. */
+  page: 'home' | 'collections' | 'settings' | 'game'
+  onHome: () => void
+  onOpenCollections: () => void
+  onOpenSettings: () => void
 }
 
 function FavoriteIcon({ game }: { game: Game }): JSX.Element {
@@ -28,6 +33,37 @@ function FavoriteIcon({ game }: { game: Game }): JSX.Element {
     <span className="fav-icon fav-icon-letter" style={{ background: `hsl(${hueFromString(game.name)} 60% 45%)` }}>
       {game.name.charAt(0).toUpperCase()}
     </span>
+  )
+}
+
+/** 16x16 pixel house. */
+function HomeIcon(): JSX.Element {
+  return (
+    <svg className="nav-icon" width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
+      <path fill="currentColor" d="M7 1h2v1h1v1h1v1h1v1h1v1h1v1h1v2h-2v6H9v-4H7v4H3V9H1V7h1V6h1V5h1V4h1V3h1V2h1z" />
+    </svg>
+  )
+}
+
+/** 16x16 pixel folder. */
+function FolderIcon(): JSX.Element {
+  return (
+    <svg className="nav-icon" width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
+      <path fill="currentColor" fillRule="evenodd" d="M0 2h6v1h1v1h9v10H0zM1 6v7h14V6z" />
+    </svg>
+  )
+}
+
+/** 16x16 pixel cog. */
+function GearIcon(): JSX.Element {
+  return (
+    <svg className="nav-icon" width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M7 0h2v2h2V1h2v2h-1v2h2v2h2v2h-2v2h-2v2h1v2h-2v-1H9v2H7v-2H5v1H3v-2h1v-2H2V9H0V7h2V5h2V3H3V1h2v1h2zM7 6h2v1h1v2H9v1H7V9H6V7h1z"
+      />
+    </svg>
   )
 }
 
@@ -43,6 +79,26 @@ export function Sidebar(props: SidebarProps): JSX.Element {
 
   return (
     <aside className="sidebar">
+      <nav className="nav-buttons">
+        <Button className={`nav-btn ${props.page === 'home' ? 'pressed' : ''}`} aria-current={props.page === 'home' ? 'page' : undefined} onClick={props.onHome}>
+          <HomeIcon /> Home
+        </Button>
+        <Button
+          className={`nav-btn ${props.page === 'collections' ? 'pressed' : ''}`}
+          aria-current={props.page === 'collections' ? 'page' : undefined}
+          onClick={props.onOpenCollections}
+        >
+          <FolderIcon /> Collections
+        </Button>
+        <Button
+          className={`nav-btn ${props.page === 'settings' ? 'pressed' : ''}`}
+          aria-current={props.page === 'settings' ? 'page' : undefined}
+          onClick={props.onOpenSettings}
+        >
+          <GearIcon /> Settings
+        </Button>
+      </nav>
+
       <GroupBox label="Search">
         <input
           className={`field sunken ${props.queryError ? 'field-error' : ''}`}

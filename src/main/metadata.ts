@@ -1,5 +1,5 @@
 // Looks games up on the Steam store (public endpoints, no API key) to fill in their
-// details and download icon, logo, hero and cover artwork; also finds the save folder.
+// details and download icon, logo, hero and cover artwork.
 import { net } from 'electron'
 import { promises as fs } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,7 +7,6 @@ import type { Game, ImageKind } from '@shared/types'
 import { IMAGE_FIELD, IMAGE_KINDS } from '@shared/types'
 import type { LibraryStore } from './store'
 import { extractExeIcon } from './icons'
-import { findSaveFolder } from './saves'
 import { steamGridDbUrls } from './steamgriddb'
 import { lookupRetroMetadata } from './retro'
 
@@ -339,7 +338,7 @@ export class MetadataService {
     }
   }
 
-  private async useExeIconIfNone(id: string): Promise<void> {
+  async useExeIconIfNone(id: string): Promise<void> {
     const game = this.store.get(id)
     if (!game || game.iconImage || !game.executablePath) return
     const data = await extractExeIcon(game.executablePath)
@@ -362,17 +361,7 @@ export class MetadataService {
     const gridKey = this.gridKey()
     if (!meta && !gridKey) return false
     await this.fillMissingImages(id, meta?.images ?? (await buildImageSources(game.name)), gridKey)
-    if (!meta) return false
-
-    const latest = this.store.get(id)
-    if (latest && !latest.saveFolder) {
-      const folder = await findSaveFolder(latest).catch(() => undefined)
-      if (folder && this.store.get(id)) {
-        this.store.update(id, { saveFolder: folder })
-        this.events.libraryChanged()
-      }
-    }
-    return true
+    return !!meta
   }
 
   private gridKey(): string | undefined {
@@ -415,21 +404,6 @@ export class MetadataService {
     }
     if (!image || !this.store.get(id)) return false
     this.store.setImageData(id, kind, image.data, image.ext)
-    this.events.libraryChanged()
-    return true
-  }
-
-  /** Look the save folder up online. Resolves false if no existing folder was found. */
-  async findSave(id: string): Promise<boolean> {
-    const game = this.store.get(id)
-    if (!game) return false
-    if (!game.steamAppId) {
-      const appId = await resolveAppId(game, true).catch(() => undefined)
-      if (appId) game.steamAppId = appId
-    }
-    const folder = await findSaveFolder(game)
-    if (!folder || !this.store.get(id)) return false
-    this.store.update(id, { saveFolder: folder })
     this.events.libraryChanged()
     return true
   }

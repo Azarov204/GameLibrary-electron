@@ -9,7 +9,10 @@ const PATH_RULES: [RegExp, PlatformId][] = [
   [/[\\/](ea games|ea app|origin games)[\\/]/i, 'ea'],
   [/[\\/]ubisoft( game launcher)?[\\/]/i, 'ubisoft'],
   [/[\\/](battle\.net|blizzard( entertainment)?)[\\/]/i, 'battlenet'],
-  [/[\\/](xboxgames|windowsapps)[\\/]/i, 'xbox']
+  [/[\\/](xboxgames|windowsapps)[\\/]/i, 'xbox'],
+  [/[\\/]rockstar games[\\/]/i, 'rockstar'],
+  [/[\\/]amazon games[\\/]/i, 'amazon'],
+  [/[\\/]riot games[\\/]/i, 'riot']
 ]
 
 const FILE_RULES: [RegExp, PlatformId][] = [
@@ -17,7 +20,9 @@ const FILE_RULES: [RegExp, PlatformId][] = [
   [/^(goggame-\d+\.(info|ico|dll|hashdb)|galaxy(64)?\.dll)$/i, 'gog'],
   [/^\.egstore$/i, 'epic'],
   [/^(uplay_r[12](_loader)?(64)?\.dll|upc_r2_loader64\.dll)$/i, 'ubisoft'],
-  [/^(__installer|installerdata)$/i, 'ea']
+  [/^(__installer|installerdata)$/i, 'ea'],
+  [/^fuel\.json$/i, 'amazon'],
+  [/^(socialclub.*\.dll|playgtav\.exe|launcher\.rpf)$/i, 'rockstar']
 ]
 
 /** Guess which launcher installed a game from its path and the files around it. */
@@ -37,7 +42,7 @@ const GENERIC_DIRS = new Set([
 const LIBRARY_DIRS = new Set([
   'common', 'games', 'steamapps', 'steamlibrary', 'program files', 'program files (x86)', 'desktop',
   'downloads', 'documents', 'home', 'epic games', 'gog games', 'gog galaxy', 'xboxgames', 'ea games',
-  'origin games', 'apps', 'opt', 'usr'
+  'origin games', 'apps', 'opt', 'usr', 'rockstar games', 'amazon games', 'riot games'
 ])
 
 export function cleanGameName(raw: string): string {

@@ -13,6 +13,14 @@ interface GridProps {
   onStop: (id: string) => void
   onDetails: (id: string) => void
   onAddGames: () => void
+  /** An extra button on the selected card, e.g. "Remove" inside a collection. */
+  extraAction?: ExtraAction
+}
+
+interface ExtraAction {
+  label: string
+  title?: string
+  onClick: (id: string) => void
 }
 
 export function GameGrid(props: GridProps): JSX.Element {
@@ -53,6 +61,7 @@ export function GameGrid(props: GridProps): JSX.Element {
           onStop={() => props.onStop(game.id)}
           onDetails={() => props.onDetails(game.id)}
           onClose={() => props.onSelect(null)}
+          extraAction={props.extraAction}
         />
       ))}
     </div>
@@ -68,9 +77,10 @@ interface CardProps {
   onStop: () => void
   onDetails: () => void
   onClose: () => void
+  extraAction?: ExtraAction
 }
 
-function GameCard({ game, selected, running, onSelect, onPlay, onStop, onDetails, onClose }: CardProps): JSX.Element {
+function GameCard({ game, selected, running, onSelect, onPlay, onStop, onDetails, onClose, extraAction }: CardProps): JSX.Element {
   const act = (fn: () => void) => (e: MouseEvent) => {
     e.stopPropagation()
     fn()
@@ -80,12 +90,14 @@ function GameCard({ game, selected, running, onSelect, onPlay, onStop, onDetails
     <div
       className={`card raised ${selected ? 'selected' : ''}`}
       tabIndex={0}
-      onClick={act(onSelect)}
+      // Clicking a selected card again (anywhere but its buttons) closes it.
+      onClick={act(selected ? onClose : onSelect)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
-          onSelect()
+          if (selected) onClose()
+          else onSelect()
         }
       }}
       aria-label={game.name}
@@ -106,7 +118,11 @@ function GameCard({ game, selected, running, onSelect, onPlay, onStop, onDetails
               </Button>
             )}
             <Button onClick={act(onDetails)}>Details</Button>
-            <Button onClick={act(onClose)}>Close</Button>
+            {extraAction && (
+              <Button title={extraAction.title} onClick={act(() => extraAction.onClick(game.id))}>
+                {extraAction.label}
+              </Button>
+            )}
           </div>
         )}
       </div>
