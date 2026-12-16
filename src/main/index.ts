@@ -67,7 +67,7 @@ function start(): void {
   createWindow(store.getSettings().theme)
 
   // When artwork sources improve, look again for games that are missing images (existing ones are kept).
-  const ARTWORK_VERSION = 2
+  const ARTWORK_VERSION = 3 // 3: games not on Steam are looked up on PCGamingWiki and Wikipedia
   if ((store.getSettings().artworkVersion ?? 0) < ARTWORK_VERSION) {
     void metadata
       .fillMissingArtwork()

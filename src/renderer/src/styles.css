@@ -7,16 +7,18 @@
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --face: #efe9df; /* window and button face: warm cream */
-  --face-hover: #f6f1e8;
-  --field: #fffdf8; /* text fields and lists */
-  --canvas: #cfe6e1; /* area behind the game grid: soft teal */
-  --canvas-dots: rgba(20, 90, 85, 0.12);
+  --face: #e4e0d8; /* window and button face: soft grey-cream */
+  --face-hover: #ebe8e1;
+  --field: #f1efea; /* text fields and lists */
+  --canvas: #b9d0cb; /* area behind the game grid: muted teal */
+  --canvas-dots: rgba(20, 80, 75, 0.14);
+  --card: #eae6de; /* game cards, a step lighter than the canvas */
+  --card-shadow: rgba(29, 27, 44, 0.28);
   --text: #1d1b2c;
-  --text-muted: #6d6680;
-  --bevel-hi: #ffffff;
-  --bevel-light: #f8f4ec;
-  --bevel-lo: #b6aa96;
+  --text-muted: #67607a;
+  --bevel-hi: #f9f8f5;
+  --bevel-light: #edeae4;
+  --bevel-lo: #a89f90;
   --bevel-dark: #3b3548;
   --accent: #5a4fcf;
   --accent-hover: #6a60da;
@@ -39,8 +41,10 @@
   --face: #2b2842;
   --face-hover: #34304f;
   --field: #1b192b;
-  --canvas: #141322;
-  --canvas-dots: rgba(139, 124, 255, 0.1);
+  --canvas: #0f0e1a;
+  --canvas-dots: rgba(139, 124, 255, 0.09);
+  --card: #34304f; /* game cards, a step lighter than the window face */
+  --card-shadow: rgba(0, 0, 0, 0.55);
   --text: #ece8ff;
   --text-muted: #9c96b9;
   --bevel-hi: #5a5480;
@@ -522,6 +526,14 @@ input[type='search']::-webkit-search-cancel-button {
   padding: 4px;
   cursor: pointer;
   outline: none;
+  /* Own face colour plus a hard offset shadow, so cards stand off the grid background. */
+  background: var(--card);
+  box-shadow:
+    inset -1px -1px var(--bevel-dark),
+    inset 1px 1px var(--bevel-hi),
+    inset -2px -2px var(--bevel-lo),
+    inset 2px 2px var(--bevel-light),
+    3px 3px 0 var(--card-shadow);
 }
 
 .card.selected {

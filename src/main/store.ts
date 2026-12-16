@@ -255,7 +255,8 @@ export class LibraryStore {
       const value = meta[key] as Game[K]
       if (value !== undefined && (overwrite || game[key] === undefined)) game[key] = value
     }
-    game.steamAppId = meta.steamAppId
+    // A re-match (overwrite) that lands off Steam clears a wrong Steam id; a fill-in keeps it.
+    if (meta.steamAppId !== undefined || overwrite) game.steamAppId = meta.steamAppId
     take('developer')
     take('publisher')
     take('releaseDate')

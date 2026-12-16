@@ -64,7 +64,7 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
     const found = await metadata.fetch(gameId, true)
     if (!found) {
       throw new Error(
-        "Couldn't find this game on Steam.\n\nCheck that its name matches its Steam store name exactly, then try again."
+        "Couldn't find this game on Steam, PCGamingWiki or Wikipedia.\n\nCheck that its name is spelled the way the game's title is (for example \"Need for Speed: Underground 2\"), then try again."
       )
     }
     return store.get(gameId)

@@ -126,7 +126,7 @@ export function GameSettingsDialog({ game, fetching, onClose, onRemove, run }: P
             <div className="settings-row">
               <div>
                 <div className="settings-row-title">Game details</div>
-                <div className="settings-row-text">Look the game up on Steam again by its name and replace its details.</div>
+                <div className="settings-row-text">Look the game up again by its name (Steam, or PCGamingWiki and Wikipedia for games not on Steam) and replace its details.</div>
               </div>
               <Button
                 disabled={fetching || busy === 'refresh' || dirty}

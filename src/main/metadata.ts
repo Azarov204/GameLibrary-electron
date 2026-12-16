@@ -9,6 +9,7 @@ import type { LibraryStore } from './store'
 import { extractExeIcon } from './icons'
 import { findSaveFolder } from './saves'
 import { steamGridDbUrls } from './steamgriddb'
+import { lookupRetroMetadata } from './retro'
 
 const STORE = 'https://store.steampowered.com/api'
 const STORE_ASSETS = 'https://shared.akamai.steamstatic.com/store_item_assets/'
@@ -18,7 +19,8 @@ const COMMUNITY_CDN = 'https://cdn.cloudflare.steamstatic.com/steamcommunity/pub
 const REQUEST_GAP_MS = 400
 
 export interface GameMetadata {
-  steamAppId: number
+  /** Undefined for a game found on the wikis instead of Steam. */
+  steamAppId?: number
   developer?: string
   publisher?: string
   releaseDate?: string
@@ -223,11 +225,19 @@ export async function buildImageSources(name: string, appId?: number, d?: AppDet
   }
 }
 
+/** A game that isn't on Steam: details and cover by name from PCGamingWiki and Wikipedia. */
+async function lookupRetro(game: Game): Promise<GameMetadata | undefined> {
+  const retro = await lookupRetroMetadata(game.name)
+  if (!retro) return undefined
+  const images = await buildImageSources(game.name)
+  images.fallback.cover = retro.coverUrls
+  return { ...retro, steamAppId: undefined, images }
+}
+
 export async function lookupMetadata(game: Game, useStoredId: boolean): Promise<GameMetadata | undefined> {
   const appId = await resolveAppId(game, useStoredId)
-  if (!appId) return undefined
-  const d = await fetchAppDetails(appId)
-  if (!d) return undefined
+  const d = appId ? await fetchAppDetails(appId) : undefined
+  if (!appId || !d) return lookupRetro(game)
   const commaList = (list?: string[]): string | undefined => (list?.length ? list.join(', ') : undefined)
   return {
     steamAppId: appId,
@@ -393,7 +403,11 @@ export class MetadataService {
     if (!game) return false
     const appId = await resolveAppId(game, true).catch(() => undefined)
     const details = appId ? await fetchAppDetails(appId).catch(() => undefined) : undefined
-    let image = await downloadImage(kind, await buildImageSources(game.name, appId, details), this.gridKey())
+    const sources =
+      appId && details
+        ? await buildImageSources(game.name, appId, details)
+        : ((await lookupRetro(game).catch(() => undefined))?.images ?? (await buildImageSources(game.name)))
+    let image = await downloadImage(kind, sources, this.gridKey())
     // Nothing online: fall back to the icon inside the game's executable.
     if (!image && kind === 'icon' && game.executablePath) {
       const data = await extractExeIcon(game.executablePath)

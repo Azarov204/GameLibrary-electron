@@ -2,46 +2,12 @@
 // Each game page lists save locations as templates such as
 //   {{Game data/saves|Windows|{{p|userprofile}}\AppData\LocalLow\Team Cherry\Hollow Knight\*.dat}}
 // The placeholders are expanded for this machine and the first folder that exists is used.
-import { app, net } from 'electron'
+import { app } from 'electron'
 import { promises as fs } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import type { Game } from '@shared/types'
-
-const API = 'https://www.pcgamingwiki.com/w/api.php'
-
-async function getJson<T>(params: Record<string, string>): Promise<T> {
-  const url = `${API}?${new URLSearchParams({ ...params, format: 'json' })}`
-  const res = await net.fetch(url)
-  if (!res.ok) throw new Error(`PCGamingWiki returned HTTP ${res.status}`)
-  return (await res.json()) as T
-}
-
-const normalize = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '')
-
-async function pageText(title: string): Promise<string | undefined> {
-  const data = await getJson<{ parse?: { wikitext?: { '*': string } } }>({
-    action: 'parse',
-    page: title,
-    prop: 'wikitext',
-    redirects: '1'
-  })
-  return data.parse?.wikitext?.['*']
-}
-
-/** Find the game's wiki page, preferring one whose Steam app id matches. */
-async function findPage(game: Game): Promise<string | undefined> {
-  const search = await getJson<[string, string[]]>({ action: 'opensearch', search: game.name, limit: '5' })
-  const titles = search[1] ?? []
-  const wanted = normalize(game.name)
-  for (const title of titles) {
-    const text = await pageText(title)
-    if (!text) continue
-    const ids = /\|\s*steam appid\s*=\s*([\d,\s]+)/i.exec(text)?.[1]?.split(/[,\s]+/).map(Number) ?? []
-    if (game.steamAppId ? ids.includes(game.steamAppId) : normalize(title) === wanted) return text
-  }
-  return undefined
-}
+import { findGamePage } from './pcgamingwiki'
 
 /** Pull the save paths for this OS out of the page's wikitext. */
 function savePaths(text: string): string[] {
@@ -123,7 +89,7 @@ async function resolveExisting(path: string): Promise<string | undefined> {
 
 /** Returns the first save folder that exists on this machine, or undefined. */
 export async function findSaveFolder(game: Game): Promise<string | undefined> {
-  const text = await findPage(game)
+  const text = (await findGamePage(game.name, game.steamAppId))?.text
   if (!text) return undefined
   for (const raw of savePaths(text)) {
     const expanded = expand(raw, game)
