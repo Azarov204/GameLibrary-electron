@@ -1,2 +1,68 @@
-# GameLibrary-electron
+# Game Library
 
+A desktop library for your PC games, styled after Windows 95 (in modern colours, with light and dark modes). Runs on Windows and Linux.
+
+Built with **Electron**, **TypeScript**, **React** and **Vite** (via `electron-vite`), packaged with **electron-builder**.
+
+## Getting started
+
+Requires [Node.js](https://nodejs.org/) 22 or newer. On first install, npm may ask you to approve the install scripts for `electron` and `electron-winstaller` (`npm install-scripts approve <pkg>`); Electron needs its script to download its binary.
+
+```sh
+npm install
+npm run dev        # start the app with hot reload
+npm run typecheck  # type-check main, preload and renderer
+```
+
+## Building installers
+
+```sh
+npm run dist:win    # Windows: NSIS installer + portable .exe, in dist/
+npm run dist:linux  # Linux: AppImage + tar.gz, in dist/
+```
+
+Build each platform on that platform (or in CI): Linux packages are best built on Linux or WSL.
+
+## Features
+
+- **Library grid**: game cards with cover art, sorted alphabetically by default. Click a card to select it: the art dims and **Play**, **Details** and **Close** buttons appear. Double-click opens the details page.
+- **Details page**: hero image with the game's logo (or its name, if there is no logo), launcher, developer, publisher, release date, play time, last played, achievements and description. The heart at the bottom right of the hero adds the game to Favorites.
+- **Game settings** (**Settings...** on the details page):
+  - *General*: name and launcher. The fetched details (developer, publisher, release date, description) can't be edited; **Fetch details** looks them up again. Also removes the game from the library.
+  - *Locations*: change, open or clear the executable; the save-files folder, found automatically from PCGamingWiki or set by hand, with **Open save folder**.
+  - *Customization*: Icon, Logo, Hero and Cover tabs. Click the preview to choose your own image; **Fetch image** restores the original.
+- **Sidebar**: regex search (case-insensitive; an invalid pattern falls back to plain text), sort options (click the active one again to reverse), launcher filters, Favorites (icon and name, click to open) and **Add games**.
+- **Add games**: pick one executable, or scan a folder. A scan finds every executable and scores how likely each one is the game (engine files next to it, name matching its folder, file size, installer/crash-handler/updater names, and so on), then pre-selects the best match in each game folder. Hover the Match bar to see why. You can rename each game and change its launcher before adding.
+- **Automatic details and artwork**: after a game is added, it is looked up on the Steam store (public endpoints, no API key) for its release date, description, developer, publisher, genres and achievement count, plus its icon, logo, hero image and cover. Steam games are matched exactly by app id, read from the Steam library on disk; other games are matched by name. If a game isn't found, rename it to its Steam store name in Settings and use **Fetch details**. Games not sold on Steam are not found; they get the icon from their executable. The save-files folder is looked up on PCGamingWiki and used only if it exists on this PC.
+- **Play time tracking**: launching a game from the app records the session length and last-played date.
+
+## Where data lives
+
+The library and its images are kept in the Electron user-data folder:
+
+- Windows: `%APPDATA%\Game Library\`
+- Linux: `~/.config/Game Library/`
+
+`library.json` holds the games and settings; `images/` holds every game's icon, logo, hero and cover; `backups/` holds automatic copies of `library.json` (the last 20, plus one before any game is removed).
+
+## Project layout
+
+```
+src/
+  shared/types.ts        types shared by every process
+  main/                  Electron main process
+    index.ts             window, image protocol, startup
+    ipc.ts               handlers behind window.api
+    store.ts             JSON library storage
+    scanner.ts           folder scanning and game detection
+    detect.ts            launcher detection and name cleanup
+    launcher.ts          starting/stopping games, play time
+    metadata.ts          Steam store lookups for details and artwork
+    saves.ts             save-folder lookup via PCGamingWiki
+    icons.ts             icon from a game's executable
+  preload/index.ts       exposes window.api to the UI
+  renderer/              React UI
+    src/App.tsx
+    src/components/      title bar, sidebar, grid, details, dialogs
+    src/styles.css       the Win95 theme (light + dark)
+```
