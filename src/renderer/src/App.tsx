@@ -10,6 +10,7 @@ import { GameGrid } from './components/GameGrid'
 import { GameDetails } from './components/GameDetails'
 import { AddGamesDialog } from './components/AddGamesDialog'
 import { GameSettingsDialog } from './components/GameSettingsDialog'
+import { OptionsDialog } from './components/OptionsDialog'
 import { MessageBox, type MessageKind } from './components/win95'
 
 const api = window.api
@@ -36,7 +37,15 @@ export default function App(): JSX.Element {
   )
   const [running, setRunning] = useState<Set<string>>(new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [detailsId, setDetailsId] = useState<string | null>(null)
+  // Page history for back/forward: null is the library grid, a string is a game's details page.
+  const [nav, setNav] = useState<{ pages: (string | null)[]; index: number }>({ pages: [null], index: 0 })
+  const detailsId = nav.pages[nav.index]
+  const navigate = useCallback((page: string | null) => {
+    setNav((n) => (n.pages[n.index] === page ? n : { pages: [...n.pages.slice(0, n.index + 1), page], index: n.index + 1 }))
+  }, [])
+  const goBack = useCallback(() => setNav((n) => (n.index > 0 ? { ...n, index: n.index - 1 } : n)), [])
+  const goForward = useCallback(() => setNav((n) => (n.index < n.pages.length - 1 ? { ...n, index: n.index + 1 } : n)), [])
+  const setDetailsId = navigate
   const [query, setQuery] = useState('')
   const [prefs, setPrefs] = usePersistentState<ViewPrefs>('view-prefs', DEFAULT_PREFS)
   const [addOpen, setAddOpen] = useState(false)
@@ -44,6 +53,8 @@ export default function App(): JSX.Element {
   const [removeId, setRemoveId] = useState<string | null>(null)
   const [message, setMessage] = useState<Message | null>(null)
   const [fetching, setFetching] = useState<Set<string>>(new Set())
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [gridKey, setGridKey] = useState('')
 
   // Initial load and live updates from the main process.
   useEffect(() => {
@@ -51,6 +62,7 @@ export default function App(): JSX.Element {
       ([list, settings, ids, pending]) => {
         setGames(list)
         setTheme(settings.theme)
+        setGridKey(settings.steamGridDbKey ?? '')
         setRunning(new Set(ids))
         setFetching(new Set(pending))
         setLoaded(true)
@@ -87,15 +99,62 @@ export default function App(): JSX.Element {
     return counts
   }, [games])
 
+  // A launcher with no games leaves the list, so forget it was hidden: when it comes back it shows.
+  useEffect(() => {
+    if (!loaded) return
+    if (prefs.hiddenPlatforms.some((id) => !platformCounts.has(id)))
+      setPrefs((p) => ({ ...p, hiddenPlatforms: p.hiddenPlatforms.filter((id) => platformCounts.has(id)) }))
+  }, [loaded, platformCounts, prefs.hiddenPlatforms, setPrefs])
+
   // Drop the selection if the selected game is filtered out or removed.
   useEffect(() => {
     if (selectedId && !visible.some((g) => g.id === selectedId)) setSelectedId(null)
   }, [visible, selectedId])
 
   const detailsGame = detailsId ? games.find((g) => g.id === detailsId) : undefined
+
+  // Drop removed games from the history, merging the neighbours that end up side by side.
   useEffect(() => {
-    if (detailsId && loaded && !detailsGame) setDetailsId(null)
-  }, [detailsId, detailsGame, loaded])
+    if (!loaded) return
+    setNav((n) => {
+      const ids = new Set(games.map((g) => g.id))
+      const pages: (string | null)[] = []
+      let index = 0
+      n.pages.forEach((page, i) => {
+        const keep = page === null || ids.has(page)
+        if (keep && pages[pages.length - 1] !== page) pages.push(page)
+        if (i === n.index) index = Math.max(0, pages.length - 1)
+      })
+      if (pages.length === 0) pages.push(null)
+      return pages.length === n.pages.length ? n : { pages, index: Math.min(index, pages.length - 1) }
+    })
+  }, [games, loaded])
+
+  // Mouse back/forward side buttons and Alt+Left/Right move through the page history.
+  useEffect(() => {
+    const onMouse = (e: MouseEvent): void => {
+      if (e.button !== 3 && e.button !== 4) return
+      e.preventDefault()
+      if (e.type !== 'mouseup' || document.querySelector('.dialog')) return
+      if (e.button === 3) goBack()
+      else goForward()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (!e.altKey || document.querySelector('.dialog')) return
+      if (e.key === 'ArrowLeft') goBack()
+      else if (e.key === 'ArrowRight') goForward()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('mousedown', onMouse)
+    window.addEventListener('mouseup', onMouse)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onMouse)
+      window.removeEventListener('mouseup', onMouse)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [goBack, goForward])
 
   // Escape closes the details page, or clears the selection.
   useEffect(() => {
@@ -133,7 +192,7 @@ export default function App(): JSX.Element {
 
   return (
     <div className="app window">
-      <TitleBar theme={theme} onToggleTheme={toggleTheme} />
+      <TitleBar theme={theme} onToggleTheme={toggleTheme} onOpenOptions={() => setOptionsOpen(true)} />
 
       <div className="workspace">
         <Sidebar
@@ -152,7 +211,7 @@ export default function App(): JSX.Element {
                 : [...p.hiddenPlatforms, id]
             }))
           }
-          onSetAllPlatforms={(show) => setPrefs((p) => ({ ...p, hiddenPlatforms: show ? [] : [...PLATFORM_IDS] }))}
+          onSetAllPlatforms={(show) => setPrefs((p) => ({ ...p, hiddenPlatforms: show ? [] : PLATFORM_IDS.filter((id) => platformCounts.has(id)) }))}
           platformCounts={platformCounts}
           favorites={favorites}
           activeGameId={detailsGame?.id ?? null}
@@ -217,6 +276,10 @@ export default function App(): JSX.Element {
             setAddOpen(false)
           }}
         />
+      )}
+
+      {optionsOpen && (
+        <OptionsDialog steamGridDbKey={gridKey} onClose={() => setOptionsOpen(false)} onSaved={setGridKey} />
       )}
 
       {settingsGame && (

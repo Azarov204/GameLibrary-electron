@@ -70,10 +70,10 @@ export function GameDetails(props: DetailsProps): JSX.Element {
           <HeroArt game={game} />
           <div className="hero-shade" />
           <div className="hero-caption">
-            <span className="hero-platform raised">{platformLabel(game.platform)}</span>
             <HeroTitle game={game} />
             {running && <span className="hero-running">● Running now</span>}
           </div>
+          <span className="hero-platform raised">{platformLabel(game.platform)}</span>
           <button
             type="button"
             className={`heart-btn raised ${game.favorite ? 'on' : ''}`}

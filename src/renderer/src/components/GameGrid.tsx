@@ -81,7 +81,6 @@ function GameCard({ game, selected, running, onSelect, onPlay, onStop, onDetails
       className={`card raised ${selected ? 'selected' : ''}`}
       tabIndex={0}
       onClick={act(onSelect)}
-      onDoubleClick={act(onDetails)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
@@ -96,7 +95,7 @@ function GameCard({ game, selected, running, onSelect, onPlay, onStop, onDetails
         <CoverArt game={game} />
         {running && <span className="running-badge">● Running</span>}
         {selected && (
-          <div className="card-overlay" onDoubleClick={(e) => e.stopPropagation()}>
+          <div className="card-overlay">
             {running ? (
               <Button variant="danger" onClick={act(onStop)}>
                 ■ Stop

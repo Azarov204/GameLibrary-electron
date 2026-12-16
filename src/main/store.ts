@@ -338,14 +338,19 @@ export class LibraryStore {
   setSettings(patch: Partial<Settings>): Settings {
     this.sync()
     if (patch.theme === 'light' || patch.theme === 'dark') this.data.settings.theme = patch.theme
+    if (typeof patch.steamGridDbKey === 'string') {
+      const key = patch.steamGridDbKey.trim().slice(0, 200)
+      if (key) this.data.settings.steamGridDbKey = key
+      else delete this.data.settings.steamGridDbKey
+    }
     this.save()
     return this.getSettings()
   }
 
-  /** Main-process only: records that the one-time artwork upgrade ran. */
-  markArtworkUpgraded(): void {
+  /** Main-process only: records which artwork refill has run. */
+  setArtworkVersion(version: number): void {
     this.sync()
-    this.data.settings.artworkUpgraded = true
+    this.data.settings.artworkVersion = version
     this.save()
   }
 }

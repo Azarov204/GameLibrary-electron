@@ -338,6 +338,11 @@ textarea {
   user-select: text;
 }
 
+.field::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 .field:disabled {
   background: var(--face);
   color: var(--text-muted);
@@ -754,11 +759,18 @@ input[type='search']::-webkit-search-cancel-button {
   text-shadow: 3px 3px 0 rgba(0, 0, 0, 0.55);
 }
 
+/* Launcher label, bottom right, just left of the heart button and the same height. */
 .hero-platform {
-  display: inline-block;
-  padding: 2px 8px;
+  position: absolute;
+  right: 70px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 12px;
   color: var(--text);
   font-weight: bold;
+  white-space: nowrap;
 }
 
 .hero-running {
@@ -771,7 +783,7 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .hero-caption {
-  right: 90px; /* clear of the heart button */
+  right: 250px; /* clear of the launcher label and heart button */
 }
 
 .hero-logo {
@@ -901,15 +913,16 @@ input[type='search']::-webkit-search-cancel-button {
 
 /* ---------- Tabs and the settings dialog ---------- */
 
+/* Inactive tabs sit on the panel's top edge, so its border runs under them. The active tab is
+   taller and reaches 2px into the panel, covering that border so it joins the page below. */
 .tabs {
   display: flex;
-  gap: 0;
+  align-items: flex-end;
   padding-left: 4px;
-  position: relative;
-  z-index: 1;
 }
 
 .tab {
+  position: relative;
   margin-right: -2px;
   padding: 5px 14px 4px;
   border: 0;
@@ -921,14 +934,14 @@ input[type='search']::-webkit-search-cancel-button {
     inset -1px 0 var(--bevel-dark),
     inset 2px 2px var(--bevel-light),
     inset -2px 0 var(--bevel-lo);
-  transform: translateY(2px);
 }
 
 .tab.active {
   z-index: 2;
-  padding-bottom: 7px;
+  margin-bottom: -2px;
+  padding-top: 7px;
+  padding-bottom: 6px;
   font-weight: bold;
-  transform: translateY(0);
 }
 
 .tab:focus-visible {
@@ -938,8 +951,8 @@ input[type='search']::-webkit-search-cancel-button {
 
 .tab-panel {
   position: relative;
+  z-index: 1;
   padding: 14px;
-  margin-top: -1px;
   min-height: 324px; /* tallest tab, so the dialog keeps its size when switching */
 }
 
@@ -975,6 +988,11 @@ input[type='search']::-webkit-search-cancel-button {
   line-height: 1.4;
 }
 
+.settings-error {
+  color: var(--danger, #e5484d);
+  font-weight: bold;
+}
+
 .location {
   display: flex;
   flex-direction: column;
@@ -992,19 +1010,22 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .tabs-small .tab.active {
-  padding-bottom: 6px;
+  padding-top: 6px;
+  padding-bottom: 5px;
 }
 
 .tabs-small + .image-preview {
-  margin-top: -13px; /* tuck the preview under its tabs */
+  margin-top: -12px; /* cancel the section gap so the preview meets its tabs */
 }
 
 .image-preview {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 230px;
-  padding: 10px;
+  padding: 24px; /* breathing room around the image */
   border: 0;
   cursor: pointer;
   /* Checkerboard so transparent logos and icons are visible. */
@@ -1035,11 +1056,6 @@ input[type='search']::-webkit-search-cancel-button {
   image-rendering: pixelated;
 }
 
-.preview-hero img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 
 .image-preview-empty {
   padding: 6px 10px;

@@ -8,9 +8,11 @@ import { IMAGE_FIELD, IMAGE_KINDS } from '@shared/types'
 import type { LibraryStore } from './store'
 import { extractExeIcon } from './icons'
 import { findSaveFolder } from './saves'
+import { steamGridDbUrls } from './steamgriddb'
 
 const STORE = 'https://store.steampowered.com/api'
-const CDN = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps'
+const STORE_ASSETS = 'https://shared.akamai.steamstatic.com/store_item_assets/'
+const CDN = `${STORE_ASSETS}steam/apps`
 const COMMUNITY_CDN = 'https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps'
 /** Pause between lookups so a big import doesn't trip Steam's rate limit. */
 const REQUEST_GAP_MS = 400
@@ -23,8 +25,8 @@ export interface GameMetadata {
   description?: string
   genres?: string[]
   achievementsTotal?: number
-  /** Candidate URLs for each kind of artwork, best first. */
-  images: Record<ImageKind, string[]>
+  /** Where to find each kind of artwork. */
+  images: ImageSources
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -154,13 +156,70 @@ export async function resolveAppId(game: Game, useStoredId: boolean): Promise<nu
   return (await localSteamAppId(game.executablePath)) ?? (await searchSteamAppId(game.name))
 }
 
-async function imageUrls(appId: number, d?: AppDetails): Promise<Record<ImageKind, string[]>> {
-  const icon = await fetchIconUrl(appId)
+interface StoreAssets {
+  asset_url_format?: string
+  library_capsule?: string
+  library_capsule_2x?: string
+  library_hero?: string
+  community_icon?: string
+}
+
+/**
+ * Current artwork file names from the store's item service (public, no key). Newer games keep their
+ * art in hashed folders, so the fixed CDN paths below miss them; these names always point at the live files.
+ */
+async function fetchStoreAssets(appId: number): Promise<StoreAssets | undefined> {
+  const input = {
+    ids: [{ appid: appId }],
+    context: { language: 'english', country_code: 'US' },
+    data_request: { include_assets: true }
+  }
+  try {
+    const data = await getJson<{ response?: { store_items?: { assets?: StoreAssets }[] } }>(
+      `https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`
+    )
+    return data.response?.store_items?.[0]?.assets
+  } catch {
+    return undefined
+  }
+}
+
+/** Where to look for each kind of artwork, in order: Steam's CDN, then SteamGridDB, then the fallbacks. */
+export interface ImageSources {
+  appId?: number
+  name: string
+  steam: Record<ImageKind, string[]>
+  fallback: Record<ImageKind, string[]>
+}
+
+const noImages = (): Record<ImageKind, string[]> => ({ icon: [], logo: [], hero: [], cover: [] })
+const defined = (list: (string | undefined)[]): string[] => list.filter((u): u is string => !!u)
+
+async function steamImageUrls(appId: number): Promise<Record<ImageKind, string[]>> {
+  const assets = await fetchStoreAssets(appId)
+  const asset = (file?: string): string | undefined =>
+    file && assets?.asset_url_format ? STORE_ASSETS + assets.asset_url_format.replace('${FILENAME}', file) : undefined
+  const icon = assets?.community_icon ? `${COMMUNITY_CDN}/${appId}/${assets.community_icon}.jpg` : await fetchIconUrl(appId)
   return {
-    hero: [`${CDN}/${appId}/library_hero.jpg`, d?.background_raw, d?.header_image].filter((u): u is string => !!u),
-    cover: [`${CDN}/${appId}/library_600x900_2x.jpg`, `${CDN}/${appId}/library_600x900.jpg`],
+    cover: defined([
+      asset(assets?.library_capsule_2x),
+      asset(assets?.library_capsule),
+      `${CDN}/${appId}/library_600x900_2x.jpg`,
+      `${CDN}/${appId}/library_600x900.jpg`
+    ]),
+    hero: defined([asset(assets?.library_hero), `${CDN}/${appId}/library_hero.jpg`]),
     logo: [`${CDN}/${appId}/logo.png`],
-    icon: icon ? [icon] : []
+    icon: defined([icon])
+  }
+}
+
+export async function buildImageSources(name: string, appId?: number, d?: AppDetails): Promise<ImageSources> {
+  return {
+    appId,
+    name,
+    steam: appId ? await steamImageUrls(appId) : noImages(),
+    // Last resort for the hero: the store page's background or header banner.
+    fallback: { ...noImages(), hero: defined([d?.background_raw, d?.header_image]) }
   }
 }
 
@@ -178,24 +237,35 @@ export async function lookupMetadata(game: Game, useStoredId: boolean): Promise<
     description: d.short_description ? decodeEntities(d.short_description) : undefined,
     genres: d.genres?.map((g) => g.description).filter(Boolean),
     achievementsTotal: d.achievements?.total || undefined,
-    images: await imageUrls(appId, d)
+    images: await buildImageSources(game.name, appId, d)
   }
 }
 
+type Image = { data: Buffer; ext: string }
+
 /** Download the first URL that returns an image. */
-async function downloadFirstImage(urls: string[]): Promise<{ data: Buffer; ext: string } | undefined> {
+async function downloadFirstImage(urls: string[], headers?: Record<string, string>): Promise<Image | undefined> {
   for (const url of urls) {
     try {
-      const res = await net.fetch(url)
+      const res = await net.fetch(url, { headers })
       const type = res.headers.get('content-type') ?? ''
       if (!res.ok || !type.startsWith('image/')) continue
-      const ext = type.includes('png') ? '.png' : type.includes('webp') ? '.webp' : '.jpg'
+      const ext = type.includes('png') ? '.png' : type.includes('webp') ? '.webp' : type.includes('icon') ? '.ico' : '.jpg'
       return { data: Buffer.from(await res.arrayBuffer()), ext }
     } catch {
       /* try the next one */
     }
   }
   return undefined
+}
+
+/** Steam's CDN first, then SteamGridDB (only with an API key), then the fallbacks. */
+async function downloadImage(kind: ImageKind, sources: ImageSources, gridKey: string | undefined): Promise<Image | undefined> {
+  return (
+    (await downloadFirstImage(sources.steam[kind])) ??
+    (gridKey ? await downloadFirstImage(await steamGridDbUrls(gridKey, kind, sources.appId, sources.name)) : undefined) ??
+    (await downloadFirstImage(sources.fallback[kind]))
+  )
 }
 
 interface ServiceEvents {
@@ -274,20 +344,15 @@ export class MetadataService {
     if (!game) return false
     // A manual refresh re-matches the game, so renaming it fixes a wrong match.
     const meta = await lookupMetadata(game, !overwrite)
-    if (!meta) return false
-
-    this.store.applyMetadata(id, meta, overwrite)
-    this.events.libraryChanged()
-
-    for (const kind of IMAGE_KINDS) {
-      const current = this.store.get(id)
-      if (!current || current[IMAGE_FIELD[kind]]) continue
-      const image = await downloadFirstImage(meta.images[kind])
-      if (image && this.store.get(id)) {
-        this.store.setImageData(id, kind, image.data, image.ext)
-        this.events.libraryChanged()
-      }
+    if (meta) {
+      this.store.applyMetadata(id, meta, overwrite)
+      this.events.libraryChanged()
     }
+    // A game Steam doesn't know can still get artwork from SteamGridDB by its name.
+    const gridKey = this.gridKey()
+    if (!meta && !gridKey) return false
+    await this.fillMissingImages(id, meta?.images ?? (await buildImageSources(game.name)), gridKey)
+    if (!meta) return false
 
     const latest = this.store.get(id)
     if (latest && !latest.saveFolder) {
@@ -300,24 +365,36 @@ export class MetadataService {
     return true
   }
 
-  /**
-   * One-time upgrade for games added before logos, Steam icons and save folders were fetched:
-   * swap the executable icon for Steam's, then fill in whatever is missing.
-   */
-  async upgradeArtwork(): Promise<void> {
-    for (const game of this.store.list()) {
-      await this.fetchImage(game.id, 'icon').catch(() => false)
-      await this.fetch(game.id, false).catch(() => false)
+  private gridKey(): string | undefined {
+    return this.store.getSettings().steamGridDbKey || undefined
+  }
+
+  private async fillMissingImages(id: string, sources: ImageSources, gridKey: string | undefined): Promise<void> {
+    for (const kind of IMAGE_KINDS) {
+      const current = this.store.get(id)
+      if (!current || current[IMAGE_FIELD[kind]]) continue
+      const image = await downloadImage(kind, sources, gridKey)
+      if (image && this.store.get(id)) {
+        this.store.setImageData(id, kind, image.data, image.ext)
+        this.events.libraryChanged()
+      }
     }
+  }
+
+  /** Look up artwork for every game that is missing some, keeping the images it already has. */
+  async fillMissingArtwork(): Promise<void> {
+    const missing = this.store.list().filter((g) => IMAGE_KINDS.some((k) => !g[IMAGE_FIELD[k]]))
+    for (const game of missing) await this.fetch(game.id, false).catch(() => false)
   }
 
   /** Download one image again, replacing the current one. Resolves false if none was found. */
   async fetchImage(id: string, kind: ImageKind): Promise<boolean> {
     const game = this.store.get(id)
     if (!game) return false
-    const appId = await resolveAppId(game, true)
-    let image = appId ? await downloadFirstImage((await imageUrls(appId, await fetchAppDetails(appId).catch(() => undefined)))[kind]) : undefined
-    // No Steam icon: fall back to the icon inside the game's executable.
+    const appId = await resolveAppId(game, true).catch(() => undefined)
+    const details = appId ? await fetchAppDetails(appId).catch(() => undefined) : undefined
+    let image = await downloadImage(kind, await buildImageSources(game.name, appId, details), this.gridKey())
+    // Nothing online: fall back to the icon inside the game's executable.
     if (!image && kind === 'icon' && game.executablePath) {
       const data = await extractExeIcon(game.executablePath)
       if (data) image = { data, ext: '.png' }

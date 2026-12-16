@@ -8,6 +8,7 @@ import type { LibraryStore } from './store'
 import type { GameLauncher } from './launcher'
 import type { MetadataService } from './metadata'
 import { inspectExecutable, scanFolder } from './scanner'
+import { checkSteamGridDbKey } from './steamgriddb'
 
 interface Deps {
   store: LibraryStore
@@ -152,7 +153,21 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
   })
 
   ipcMain.handle('settings:get', () => store.getSettings())
-  ipcMain.handle('settings:set', (_e, patch: unknown) => store.setSettings((patch ?? {}) as Partial<Settings>))
+  ipcMain.handle('settings:set', async (_e, raw: unknown) => {
+    const patch = (raw ?? {}) as Partial<Settings>
+    const oldKey = store.getSettings().steamGridDbKey
+    if (typeof patch.steamGridDbKey === 'string' && patch.steamGridDbKey.trim() && patch.steamGridDbKey.trim() !== oldKey) {
+      if (!(await checkSteamGridDbKey(patch.steamGridDbKey.trim())))
+        throw new Error('SteamGridDB did not accept this API key. Check that it was copied in full.')
+    }
+    const settings = store.setSettings(patch)
+    // A new key can find artwork Steam didn't have: look again for games that are missing some.
+    if (settings.steamGridDbKey && settings.steamGridDbKey !== oldKey) void metadata.fillMissingArtwork()
+    return settings
+  })
+
+  // A fixed address, never one supplied by the renderer.
+  ipcMain.on('open:steamgriddb-key-page', () => void shell.openExternal('https://www.steamgriddb.com/profile/preferences/api'))
 
   ipcMain.on('window:control', (e, action: WindowAction) => {
     const win = BrowserWindow.fromWebContents(e.sender)

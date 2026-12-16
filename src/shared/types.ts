@@ -92,8 +92,12 @@ export type ThemeMode = 'light' | 'dark'
 
 export interface Settings {
   theme: ThemeMode
+  /** Optional personal SteamGridDB API key, the second source for artwork after Steam. */
+  steamGridDbKey?: string
   /** Set once games added before logos, Steam icons and save folders existed have been looked up again. */
   artworkUpgraded?: boolean
+  /** Which artwork-source update existing games were last refilled for (main process only). */
+  artworkVersion?: number
 }
 
 export const IMAGE_KINDS = ['icon', 'logo', 'hero', 'cover'] as const
@@ -141,6 +145,8 @@ export interface LibraryApi {
   getMetadataPending(): Promise<string[]>
   onMetadataPending(cb: (ids: string[]) => void): () => void
   getSettings(): Promise<Settings>
+  /** Opens SteamGridDB's API key page in the default browser. */
+  openSteamGridDbKeyPage(): void
   setSettings(patch: Partial<Settings>): Promise<Settings>
   windowControl(action: WindowAction): void
   onLibraryChanged(cb: (games: Game[]) => void): () => void

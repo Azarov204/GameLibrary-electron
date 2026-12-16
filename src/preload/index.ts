@@ -32,6 +32,7 @@ const api: LibraryApi = {
   getMetadataPending: () => ipcRenderer.invoke('metadata:pending'),
   onMetadataPending: subscribe<string[]>('metadata:pending-changed'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
+  openSteamGridDbKeyPage: () => ipcRenderer.send('open:steamgriddb-key-page'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   windowControl: (action) => ipcRenderer.send('window:control', action),
   onLibraryChanged: subscribe<Game[]>('library:changed'),

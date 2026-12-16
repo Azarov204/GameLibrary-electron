@@ -66,11 +66,13 @@ function start(): void {
   registerIpc({ store, launcher, metadata, getWindow: () => mainWindow, broadcastLibrary })
   createWindow(store.getSettings().theme)
 
-  if (!store.getSettings().artworkUpgraded) {
+  // When artwork sources improve, look again for games that are missing images (existing ones are kept).
+  const ARTWORK_VERSION = 2
+  if ((store.getSettings().artworkVersion ?? 0) < ARTWORK_VERSION) {
     void metadata
-      .upgradeArtwork()
-      .then(() => store.markArtworkUpgraded())
-      .catch((err) => console.error('Artwork upgrade failed', err))
+      .fillMissingArtwork()
+      .then(() => store.setArtworkVersion(ARTWORK_VERSION))
+      .catch((err) => console.error('Artwork refill failed', err))
   }
 
   app.on('activate', () => {

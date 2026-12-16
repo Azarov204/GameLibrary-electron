@@ -1,7 +1,13 @@
 import type { ThemeMode } from '@shared/types'
 import { AppIcon, CloseGlyph, MaximizeGlyph, MinimizeGlyph, TitleButton } from './win95'
 
-export function TitleBar({ theme, onToggleTheme }: { theme: ThemeMode; onToggleTheme: () => void }): JSX.Element {
+interface Props {
+  theme: ThemeMode
+  onToggleTheme: () => void
+  onOpenOptions: () => void
+}
+
+export function TitleBar({ theme, onToggleTheme, onOpenOptions }: Props): JSX.Element {
   const control = window.api.windowControl
   return (
     <header className="titlebar app-titlebar" onDoubleClick={() => control('maximize')}>
@@ -10,6 +16,16 @@ export function TitleBar({ theme, onToggleTheme }: { theme: ThemeMode; onToggleT
       </span>
       <span className="titlebar-text">Game Library</span>
       <div className="titlebar-buttons">
+        <button
+          type="button"
+          className="title-btn theme-btn"
+          onClick={onOpenOptions}
+          onDoubleClick={(e) => e.stopPropagation()}
+          title="Options"
+        >
+          ⚙ Options
+        </button>
+        <span className="titlebar-gap-sm" />
         <button
           type="button"
           className="title-btn theme-btn"

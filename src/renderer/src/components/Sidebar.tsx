@@ -33,6 +33,8 @@ function FavoriteIcon({ game }: { game: Game }): JSX.Element {
 
 export function Sidebar(props: SidebarProps): JSX.Element {
   const { sortKey, sortDir, hiddenPlatforms, platformCounts } = props
+  // Only launchers that have games; one appears as soon as a game with it is added.
+  const usedPlatforms = PLATFORMS.filter((p) => (platformCounts.get(p.id) ?? 0) > 0)
 
   const chooseSort = (key: SortKey): void => {
     if (key === sortKey) props.onSortChange(key, sortDir === 'asc' ? 'desc' : 'asc')
@@ -46,6 +48,7 @@ export function Sidebar(props: SidebarProps): JSX.Element {
           className={`field sunken ${props.queryError ? 'field-error' : ''}`}
           type="search"
           aria-label="Search games"
+          placeholder="Filter Library"
           title={props.queryError ? `Invalid regex (${props.queryError}), matching as plain text` : undefined}
           value={props.query}
           spellCheck={false}
@@ -79,10 +82,15 @@ export function Sidebar(props: SidebarProps): JSX.Element {
       <GroupBox label="Launchers">
         <table className="table sunken">
           <tbody>
-            {PLATFORMS.map((p) => {
+            {usedPlatforms.length === 0 && (
+              <tr className="row-muted">
+                <td>No games yet.</td>
+              </tr>
+            )}
+            {usedPlatforms.map((p) => {
               const count = platformCounts.get(p.id) ?? 0
               return (
-                <tr key={p.id} className={count === 0 ? 'row-muted' : ''}>
+                <tr key={p.id}>
                   <td>
                     <label className="checkbox">
                       <input type="checkbox" checked={!hiddenPlatforms.has(p.id)} onChange={() => props.onTogglePlatform(p.id)} />
