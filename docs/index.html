@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Library: every PC game, one retro-modern home</title>
+<meta name="description" content="A free desktop library for all your PC games, from every launcher. Windows 95 structure, modern colours. For Windows and Linux.">
+<meta property="og:title" content="Game Library">
+<meta property="og:description" content="Every PC game from every launcher in one retro-modern library. Windows and Linux.">
+<meta property="og:image" content="assets/home-dark.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%236d5dfc'/%3E%3Cpath d='M3 6h10v5H3z' fill='%23fff'/%3E%3Cpath d='M5 7h1v3H5zM4 8h3v1H4zM10 7h1v1h-1zM11 9h1v1h-1z' fill='%236d5dfc'/%3E%3C/svg%3E">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+  :root {
+    --bg: #0b0a14;
+    --bg-2: #12101f;
+    --face: #2b2842;
+    --card: #1b1830;
+    --text: #ece8ff;
+    --muted: #a19bbf;
+    --accent: #8b7cff;
+    --accent-2: #d8579a;
+    --teal: #14a3a0;
+    --hi: #5a5480;
+    --lo: #07060d;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Inter", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  img { display: block; max-width: 100%; height: auto; }
+  a { color: inherit; }
+  .wrap { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+
+  /* ---------- Background: dotted grid + glow, like the app's canvas ---------- */
+  .bg {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(900px 600px at 15% -10%, rgba(109, 93, 252, .28), transparent 60%),
+      radial-gradient(800px 600px at 95% 10%, rgba(216, 87, 154, .18), transparent 60%),
+      radial-gradient(rgba(139, 124, 255, .13) 1px, transparent 1px) 0 0 / 22px 22px,
+      var(--bg);
+  }
+
+  /* ---------- Win95 bits ---------- */
+  .raised {
+    background: var(--face);
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 var(--hi);
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 24px;
+    font: 600 16px/1 var(--sans);
+    text-decoration: none;
+    color: var(--text);
+    background: var(--face);
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 var(--hi), 0 10px 30px rgba(0,0,0,.35);
+    transition: transform .12s, filter .12s;
+  }
+  .btn:hover { transform: translateY(-2px); filter: brightness(1.12); }
+  .btn:active { transform: translateY(1px); box-shadow: inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi); }
+  .btn.primary {
+    background: linear-gradient(135deg, #6d5dfc, #8b7cff);
+    color: #fff;
+    box-shadow: inset -2px -2px 0 #3a2fa8, inset 2px 2px 0 #b4aaff, 0 10px 40px rgba(109,93,252,.45);
+  }
+  .window {
+    background: var(--face);
+    padding: 4px;
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 var(--hi), 0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.04);
+  }
+  .titlebar {
+    display: flex; align-items: center; gap: 10px;
+    height: 34px; padding: 0 4px 0 10px;
+    background: linear-gradient(90deg, #6d5dfc, #d8579a);
+    font: 700 14px/1 var(--sans);
+    color: #fff;
+  }
+  .titlebar .dots { margin-left: auto; display: flex; gap: 4px; }
+  .titlebar .dots i {
+    width: 24px; height: 20px; display: block;
+    background: var(--face);
+    box-shadow: inset -1px -1px 0 var(--lo), inset 1px 1px 0 var(--hi);
+  }
+  .window .screen { display: block; width: 100%; }
+
+  /* ---------- Nav ---------- */
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(14px);
+    background: rgba(11, 10, 20, .7);
+    border-bottom: 1px solid rgba(139, 124, 255, .12);
+  }
+  nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -.01em; text-decoration: none; }
+  .logo-mark {
+    width: 28px; height: 28px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #6d5dfc, #d8579a);
+    box-shadow: inset -2px -2px 0 rgba(0,0,0,.35), inset 2px 2px 0 rgba(255,255,255,.35);
+  }
+  nav .links { display: flex; gap: 24px; margin-left: auto; font-size: 15px; }
+  nav .links a { text-decoration: none; color: var(--muted); transition: color .15s; }
+  nav .links a:hover { color: var(--text); }
+  nav .gh { padding: 9px 16px; font-size: 14px; }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: 96px 0 40px; text-align: center; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px;
+    font: 500 13px/1.4 var(--mono);
+    color: #cfc8ff;
+    background: rgba(139, 124, 255, .1);
+    border: 1px solid rgba(139, 124, 255, .3);
+  }
+  .pill b { width: 8px; height: 8px; background: #4fd49a; box-shadow: 0 0 12px #4fd49a; }
+  h1 {
+    margin: 26px auto 22px;
+    text-wrap: balance;
+    font-size: clamp(44px, 7.4vw, 92px);
+    line-height: .98;
+    letter-spacing: -.045em;
+    font-weight: 850;
+  }
+  .grad {
+    background: linear-gradient(100deg, #b4aaff 0%, #8b7cff 30%, #d8579a 70%, #ff9fb8 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    white-space: nowrap;
+  }
+  .lede { max-width: 640px; margin: 0 auto; font-size: clamp(17px, 2vw, 20px); color: var(--muted); }
+  .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 36px 0 18px; }
+  .platforms { font: 13px/1 var(--mono); color: var(--muted); }
+
+  .hero-shot { position: relative; margin: 64px auto 0; max-width: 1100px; }
+  .hero-shot::before {
+    content: ""; position: absolute; inset: 10% 5% -6%; z-index: -1;
+    background: linear-gradient(90deg, rgba(109,93,252,.55), rgba(216,87,154,.45));
+    filter: blur(80px);
+  }
+  .hero-shot .window { transform: perspective(1800px) rotateX(8deg); transform-origin: 50% 0; transition: transform .6s cubic-bezier(.2,.7,.2,1); }
+  .hero-shot.flat .window { transform: none; }
+
+  /* ---------- Launcher marquee ---------- */
+  .launchers { padding: 70px 0 30px; text-align: center; }
+  .eyebrow { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  .marquee { margin-top: 26px; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .track { display: flex; gap: 14px; width: max-content; animation: scroll 40s linear infinite; }
+  .track span {
+    padding: 12px 20px; white-space: nowrap; font-weight: 600; font-size: 15px;
+    background: var(--card);
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 #3d3860;
+  }
+  @keyframes scroll { to { transform: translateX(-50%); } }
+
+  /* ---------- Sections ---------- */
+  section { padding: 110px 0; }
+  .head { max-width: 720px; margin-bottom: 56px; }
+  .head.center { margin-inline: auto; text-align: center; }
+  h2 { text-wrap: balance; margin: 14px 0 16px; font-size: clamp(32px, 4.4vw, 54px); line-height: 1.04; letter-spacing: -.035em; font-weight: 800; }
+  .head p { margin: 0; font-size: 18px; color: var(--muted); }
+
+  /* Feature bento */
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
+  .tile {
+    position: relative; overflow: hidden;
+    padding: 28px;
+    background: linear-gradient(180deg, rgba(43,40,66,.85), rgba(27,24,48,.85));
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 var(--hi);
+    transition: transform .2s;
+  }
+  .tile:hover { transform: translateY(-4px); }
+  .tile h3 { margin: 16px 0 8px; font-size: 21px; letter-spacing: -.02em; }
+  .tile p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .tile .ico {
+    width: 46px; height: 46px; display: grid; place-items: center; font-size: 22px;
+    background: rgba(139,124,255,.14);
+    box-shadow: inset -2px -2px 0 rgba(0,0,0,.35), inset 2px 2px 0 rgba(255,255,255,.08);
+  }
+  .span-2 { grid-column: span 2; } .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; }
+  .tile.big { padding-bottom: 0; display: flex; flex-direction: column; }
+  .tile.big img { margin-top: 24px; box-shadow: 0 -10px 40px rgba(0,0,0,.4); }
+  code, .kbd { font: 14px/1.4 var(--mono); padding: 2px 7px; background: rgba(139,124,255,.14); color: #d6d0ff; }
+  .regex { margin-top: 18px; font: 14px/1.5 var(--mono); }
+  .regex .q { padding: 10px 12px; background: #0d0c17; box-shadow: inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi); }
+  .regex .r { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .regex .r span { padding: 4px 9px; background: rgba(109,93,252,.25); }
+
+  .scan { margin-top: 20px; padding: 14px; display: grid; gap: 10px; font: 13px/1.3 var(--mono); background: #0d0c17; box-shadow: inset 2px 2px 0 var(--lo), inset -2px -2px 0 var(--hi); }
+  .scan-row { display: grid; grid-template-columns: 1fr 70px 24px; gap: 10px; align-items: center; color: var(--muted); }
+  .scan-row .f { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scan-row .bar { height: 10px; background: #1f1c33; box-shadow: inset 1px 1px 0 var(--lo); }
+  .scan-row .bar i { display: block; height: 100%; background: #5a5480; }
+  .scan-row .n { text-align: right; }
+  .scan-row.best { color: var(--text); }
+  .scan-row.best .f::before { content: "☑ "; color: var(--accent); }
+  .scan-row.best .bar i { background: linear-gradient(90deg, #4fd49a, #8b7cff); }
+  .scan-why { padding-top: 8px; border-top: 1px dashed #3d3860; color: #4fd49a; }
+
+  /* Showcase rows */
+  .row { display: grid; grid-template-columns: 1fr 1.35fr; gap: 64px; align-items: center; }
+  .row + .row { margin-top: 120px; }
+  .row.flip { grid-template-columns: 1.35fr 1fr; }
+  .row.flip .copy { order: 2; }
+  .copy h2 { font-size: clamp(30px, 3.6vw, 44px); }
+  .copy p { color: var(--muted); font-size: 17.5px; }
+  .checks { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 12px; }
+  .checks li { display: flex; gap: 12px; align-items: baseline; }
+  .checks li::before {
+    content: ""; flex: none; width: 12px; height: 12px; transform: translateY(1px);
+    background: linear-gradient(135deg, #8b7cff, #d8579a);
+    box-shadow: inset -1px -1px 0 rgba(0,0,0,.4), inset 1px 1px 0 rgba(255,255,255,.4);
+  }
+
+  /* Theme compare slider */
+  .compare { position: relative; overflow: hidden; user-select: none; touch-action: pan-y; cursor: ew-resize; }
+  .compare img { width: 100%; }
+  .compare .top { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--x, 50%)); }
+  .compare .handle {
+    position: absolute; top: 0; bottom: 0; left: var(--x, 50%); width: 3px; transform: translateX(-50%);
+    background: #fff; box-shadow: 0 0 20px rgba(0,0,0,.5);
+  }
+  .compare .handle::after {
+    content: "◀ ▶"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    padding: 10px 12px; white-space: nowrap; font: 700 12px/1 var(--sans); color: var(--text);
+    background: var(--face);
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 var(--hi), 0 8px 24px rgba(0,0,0,.5);
+  }
+  .compare .tag { position: absolute; bottom: 44px; padding: 6px 12px; font: 600 12px/1 var(--mono); background: rgba(0,0,0,.6); color: #fff; }
+  .compare .tag.l { left: 14px; } .compare .tag.r { right: 14px; }
+
+  /* Steps */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+  .step { padding: 30px; background: var(--card); box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 #3d3860; }
+  .step::before {
+    counter-increment: step; content: "0" counter(step);
+    font: 700 14px/1 var(--mono); color: var(--accent);
+  }
+  .step h3 { margin: 14px 0 8px; font-size: 20px; }
+  .step p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .terminal { margin-top: 18px; }
+  .terminal pre {
+    margin: 0; padding: 22px 24px; overflow-x: auto;
+    background: #07060d; color: #d6d0ff;
+    font: 14.5px/1.8 var(--mono);
+  }
+  .terminal .c { color: #6f6893; }
+  .terminal .p { color: #d8579a; user-select: none; }
+
+  /* Tech chips */
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 28px; }
+  .chips span { padding: 8px 14px; font: 500 14px/1 var(--mono); border: 1px solid rgba(139,124,255,.3); color: #cfc8ff; }
+
+  /* Final CTA */
+  .final {
+    position: relative; text-align: center; padding: 80px 30px;
+    background: linear-gradient(135deg, rgba(109,93,252,.25), rgba(216,87,154,.2));
+    box-shadow: inset -2px -2px 0 var(--lo), inset 2px 2px 0 var(--hi);
+  }
+  .final h2 { margin-top: 0; }
+  footer { padding: 50px 0 60px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+
+  /* Reveal on scroll */
+  .js .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s, transform .7s cubic-bezier(.2,.7,.2,1); }
+  .js .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .track { animation: none; }
+    .hero-shot .window { transform: none; }
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 960px) {
+    .bento { grid-template-columns: repeat(2, 1fr); }
+    .span-2, .span-3, .span-4 { grid-column: span 2; }
+    .row, .row.flip { grid-template-columns: 1fr; gap: 36px; }
+    .row.flip .copy { order: 0; }
+    .steps { grid-template-columns: 1fr; }
+    nav .links { display: none; }
+    nav .gh { margin-left: auto; }
+  }
+  @media (max-width: 560px) {
+    .bento { grid-template-columns: 1fr; }
+    .span-2, .span-3, .span-4 { grid-column: span 1; }
+    section { padding: 80px 0; }
+    .hero { padding-top: 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top"><span class="logo-mark">🎮</span>Game Library</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#collections">Collections</a>
+      <a href="#themes">Themes</a>
+      <a href="#get">Get it</a>
+    </div>
+    <a class="btn gh" href="https://github.com/Azarov204/GameLibrary-electron">★ GitHub</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <span class="pill"><b></b>Free and open source · Windows &amp; Linux</span>
+    <h1>Every game. <span class="grad">One library.</span></h1>
+    <p class="lede">Steam, Epic, GOG, Battle.net, Xbox and the rest, finally in one place. Game Library finds your games, fetches their artwork and tracks your play time, wrapped in a Windows 95 look with modern colours.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/Azarov204/GameLibrary-electron/releases">⬇ Download</a>
+      <a class="btn" href="#get">Build from source</a>
+    </div>
+    <div class="platforms">Windows installer · portable .exe · AppImage · tar.gz</div>
+
+    <div class="hero-shot reveal" id="heroShot">
+      <div class="window">
+        <img class="screen" src="assets/home-dark.jpg" width="2560" height="1600" alt="Game Library's main window: a sidebar with search, sort and launcher filters next to a grid of game covers">
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="launchers">
+  <div class="eyebrow">Works with every launcher</div>
+  <div class="marquee">
+    <div class="track">
+      <span>Steam</span><span>Epic Games</span><span>GOG</span><span>Battle.net</span><span>EA App</span><span>Ubisoft Connect</span><span>Xbox</span><span>Rockstar Games</span><span>Amazon Games</span><span>Riot Client</span><span>Torrent</span><span>Other</span>
+      <span>Steam</span><span>Epic Games</span><span>GOG</span><span>Battle.net</span><span>EA App</span><span>Ubisoft Connect</span><span>Xbox</span><span>Rockstar Games</span><span>Amazon Games</span><span>Riot Client</span><span>Torrent</span><span>Other</span>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="head reveal">
+      <div class="eyebrow">Features</div>
+      <h2>Everything a library should do. Nothing it shouldn't.</h2>
+      <p>No accounts, no store, no telemetry. Just your games, beautifully organized.</p>
+    </div>
+
+    <div class="bento">
+      <div class="tile big span-4 reveal">
+        <div class="ico">✨</div>
+        <h3>Artwork and details, automatically</h3>
+        <p>Add a game and it's looked up for you: cover, hero, logo and icon, plus developer, publisher, release date, genres and achievements. No API key needed. Games not sold on Steam are found on PCGamingWiki and Wikipedia.</p>
+        <img src="assets/details-dark.jpg" width="2560" height="1600" loading="lazy" alt="A game's details page with its hero artwork, logo, description and information table">
+      </div>
+      <div class="tile span-2 reveal">
+        <div class="ico">🔍</div>
+        <h3>Smart folder scan</h3>
+        <p>Point it at a folder. It finds every executable and scores which one is really the game, ignoring uninstallers, crash reporters and launchers. Hover to see why.</p>
+        <div class="scan">
+          <div class="scan-row best"><span class="f">helldivers2.exe</span><span class="bar"><i style="width: 94%"></i></span><span class="n">94</span></div>
+          <div class="scan-row"><span class="f">launcher.exe</span><span class="bar"><i style="width: 38%"></i></span><span class="n">38</span></div>
+          <div class="scan-row"><span class="f">CrashHandler64.exe</span><span class="bar"><i style="width: 6%"></i></span><span class="n">6</span></div>
+          <div class="scan-row"><span class="f">unins000.exe</span><span class="bar"><i style="width: 3%"></i></span><span class="n">3</span></div>
+          <div class="scan-why">✓ Name matches the game folder<br>✓ Engine files next to it</div>
+        </div>
+      </div>
+      <div class="tile span-2 reveal">
+        <div class="ico">⌨</div>
+        <h3>Regex search</h3>
+        <p>Search is a case-insensitive regular expression, and it falls back to plain text if your pattern is invalid.</p>
+        <div class="regex">
+          <div class="q">^(slay|mafia)</div>
+          <div class="r"><span>Mafia</span><span>Mafia II</span><span>Slay the Spire</span><span>Slay the Spire 2</span></div>
+        </div>
+      </div>
+      <div class="tile span-2 reveal">
+        <div class="ico">⏱</div>
+        <h3>Play time tracking</h3>
+        <p>Launch from the library and every session is counted. Sort by play time or last played to see what you actually play.</p>
+      </div>
+      <div class="tile span-2 reveal">
+        <div class="ico">♥</div>
+        <h3>Favorites</h3>
+        <p>One click on the heart and the game is pinned to the sidebar with its icon, always a click away.</p>
+      </div>
+      <div class="tile span-3 reveal">
+        <div class="ico">🎨</div>
+        <h3>Make it yours</h3>
+        <p>Swap any icon, logo, hero or cover for your own image, rename games, change launchers, and pick from three card sizes.</p>
+      </div>
+      <div class="tile span-3 reveal">
+        <div class="ico">🛟</div>
+        <h3>Your data, safe</h3>
+        <p>Saves are atomic, and a backup is taken automatically before games are removed, so you never lose your library. Removing a game never touches its files.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="collections">
+  <div class="wrap">
+    <div class="row">
+      <div class="copy reveal">
+        <div class="eyebrow">Collections</div>
+        <h2>Group games your way.</h2>
+        <p>Make collections for anything: co-op nights, the backlog, the cozy stuff. A game can be in as many as you like.</p>
+        <ul class="checks">
+          <li>Add a game to several collections at once from its page</li>
+          <li>Each collection is a tile with a mosaic of its covers</li>
+          <li>Search, sort and filter inside a collection, just like the library</li>
+          <li>Rename and delete freely: deleting a collection keeps its games</li>
+        </ul>
+      </div>
+      <div class="window reveal">
+        <img class="screen" src="assets/collections-dark.jpg" width="2560" height="1600" loading="lazy" alt="The Collections page with four collection tiles, each showing a mosaic of game covers">
+      </div>
+    </div>
+
+    <div class="row flip">
+      <div class="copy reveal">
+        <div class="eyebrow">Quick to organize</div>
+        <h2>Tick, OK, done.</h2>
+        <p>Pick collections from a checklist, or create a new one without leaving the dialog. Your first collection is set up the moment you need it.</p>
+      </div>
+      <div class="window reveal">
+        <img class="screen" src="assets/add-to-collection.jpg" width="2560" height="1600" loading="lazy" alt="The Add to collection dialog with a checklist of collections and a field for a new one">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="themes">
+  <div class="wrap">
+    <div class="head center reveal">
+      <div class="eyebrow">Light &amp; dark</div>
+      <h2>1995's structure. Today's palette.</h2>
+      <p>Bevelled buttons, square edges and group boxes, in colours that don't hurt your eyes. Drag to compare.</p>
+    </div>
+    <div class="window reveal">
+      <div class="compare" id="compare">
+        <img src="assets/home-light.jpg" width="2560" height="1600" loading="lazy" alt="The library in the light theme">
+        <img class="top" src="assets/home-dark.jpg" width="2560" height="1600" loading="lazy" alt="The library in the dark theme">
+        <span class="tag l">LIGHT</span><span class="tag r">DARK</span>
+        <div class="handle"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="get">
+  <div class="wrap">
+    <div class="head center reveal">
+      <div class="eyebrow">Get started</div>
+      <h2>Up and running in a minute.</h2>
+    </div>
+    <div class="steps">
+      <div class="step reveal"><h3>Install</h3><p>Grab the Windows installer, the portable .exe, or the Linux AppImage from the releases page.</p></div>
+      <div class="step reveal"><h3>Add your games</h3><p>Pick one executable, or scan your games folder and let the scanner choose the right files.</p></div>
+      <div class="step reveal"><h3>Play</h3><p>Artwork and details fill in on their own. Hit Play, and your play time is tracked.</p></div>
+    </div>
+
+    <div class="window terminal reveal">
+      <div class="titlebar">Build from source<span class="dots"><i></i><i></i><i></i></span></div>
+<pre><span class="c"># Needs Node.js 22 or newer</span>
+<span class="p">$ </span>git clone https://github.com/Azarov204/GameLibrary-electron.git
+<span class="p">$ </span>cd GameLibrary-electron
+<span class="p">$ </span>npm install
+<span class="p">$ </span>npm run dev          <span class="c"># run with hot reload</span>
+<span class="p">$ </span>npm run dist:win     <span class="c"># or dist:linux, to package it</span></pre>
+    </div>
+
+    <div class="chips reveal">
+      <span>Electron</span><span>React 19</span><span>TypeScript</span><span>Node.js</span><span>Vite</span><span>electron-builder</span>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top: 0">
+  <div class="wrap">
+    <div class="final reveal">
+      <h2>Bring your games home.</h2>
+      <p class="lede">Free, open source, and yours to tinker with.</p>
+      <div class="cta" style="margin-bottom: 0">
+        <a class="btn primary" href="https://github.com/Azarov204/GameLibrary-electron/releases">⬇ Download</a>
+        <a class="btn" href="https://github.com/Azarov204/GameLibrary-electron">★ Star on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Game Library · MIT License</span>
+    <span>Game artwork shown belongs to its respective owners.</span>
+  </div>
+</footer>
+
+<script>
+  // Fade sections in as they scroll into view.
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) }
+  }, { threshold: 0.12 })
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el))
+
+  // Flatten the tilted hero screenshot as the page scrolls.
+  const hero = document.getElementById('heroShot')
+  const onScroll = () => hero.classList.toggle('flat', window.scrollY > 80)
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+
+  // Light/dark comparison slider.
+  const cmp = document.getElementById('compare')
+  let dragging = false
+  const setX = (clientX) => {
+    const r = cmp.getBoundingClientRect()
+    const pct = Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100))
+    cmp.style.setProperty('--x', pct + '%')
+  }
+  cmp.addEventListener('pointerdown', (e) => { dragging = true; cmp.setPointerCapture(e.pointerId); setX(e.clientX) })
+  cmp.addEventListener('pointermove', (e) => { if (dragging) setX(e.clientX) })
+  cmp.addEventListener('pointerup', () => { dragging = false })
+  cmp.addEventListener('pointercancel', () => { dragging = false })
+</script>
+</body>
+</html>
