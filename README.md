@@ -1,6 +1,10 @@
 # Game Library
 
+**[🌐 Visit the website](https://azarov204.github.io/GameLibrary-electron/)** · [⬇ Download](https://github.com/Azarov204/GameLibrary-electron/releases)
+
 A desktop library for your PC games, styled after Windows 95 (in modern colours, with light and dark modes). Runs on Windows and Linux.
+
+[![Game Library's main window: a sidebar with search, sort and launcher filters next to a grid of game covers](docs/assets/home-dark.jpg)](https://azarov204.github.io/GameLibrary-electron/)
 
 Built with **Electron**, **TypeScript**, **React** and **Vite** (via `electron-vite`), packaged with **electron-builder**.
 
@@ -73,4 +77,6 @@ src/
     src/App.tsx
     src/components/      title bar, sidebar, grid, details, dialogs
     src/styles.css       the Win95 theme (light + dark)
+docs/                    the project website (GitHub Pages)
+openspec/                specs describing how the app behaves (OpenSpec)
 ```
