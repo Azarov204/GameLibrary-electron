@@ -6,6 +6,7 @@ import { LibraryStore } from './store'
 import { GameLauncher } from './launcher'
 import { registerIpc } from './ipc'
 import { MetadataService } from './metadata'
+import { UpdateService } from './updater'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: IMAGE_PROTOCOL, privileges: { standard: true, secure: true, supportFetchAPI: true } }
@@ -67,8 +68,11 @@ function start(): void {
     return net.fetch(pathToFileURL(join(store.imagesDir, name)).toString())
   })
 
-  registerIpc({ store, launcher, metadata, getWindow: () => mainWindow, broadcastLibrary })
+  const updates = new UpdateService(store, (state) => send('update:state-changed', state))
+
+  registerIpc({ store, launcher, metadata, updates, getWindow: () => mainWindow, broadcastLibrary })
   createWindow(store.getSettings().theme)
+  updates.start()
 
   // When artwork sources improve, look again for games that are missing images (existing ones are kept).
   const ARTWORK_VERSION = 3 // 3: games not on Steam are looked up on PCGamingWiki and Wikipedia

@@ -180,6 +180,45 @@ textarea {
   -webkit-app-region: no-drag;
 }
 
+/* Update notice in the title bar, just left of the window buttons. */
+.update-pill {
+  -webkit-app-region: no-drag;
+  margin: 0 10px 0 auto;
+  height: 24px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--face);
+  border: 0;
+  box-shadow: inset -1px -1px 0 var(--bevel-dark), inset 1px 1px 0 var(--bevel-hi), inset -2px -2px 0 var(--bevel-lo);
+  cursor: pointer;
+}
+.update-pill:hover {
+  background: var(--face-hover);
+}
+.update-pill:active {
+  box-shadow: inset 1px 1px 0 var(--bevel-dark), inset -1px -1px 0 var(--bevel-hi);
+}
+.update-pill.ready {
+  color: var(--accent-text);
+  background: var(--accent);
+}
+.update-pill.ready:hover {
+  background: var(--accent-hover);
+}
+.update-pill.busy {
+  cursor: default;
+  font-weight: 400;
+  color: var(--title-text);
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: none;
+}
+
 .titlebar-gap {
   width: 8px;
 }

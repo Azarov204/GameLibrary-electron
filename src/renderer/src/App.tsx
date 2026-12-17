@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Collection, Game, PlatformId, Settings } from '@shared/types'
+import type { Collection, Game, PlatformId, Settings, UpdateState } from '@shared/types'
 import { PLATFORM_IDS, platformLabel } from '@shared/types'
 import { buildMatcher, filterAndSort, SORT_OPTIONS, type SortDir, type SortKey } from './lib/library'
 import { errorMessage } from './lib/format'
@@ -46,6 +46,8 @@ export default function App(): JSX.Element {
   }))
   const theme = settings.theme
   const [running, setRunning] = useState<Set<string>>(new Set())
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [confirmRestart, setConfirmRestart] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [collections, setCollections] = useState<Collection[]>([])
   // Page history for back/forward: null is the library grid; SETTINGS_PAGE, COLLECTIONS_PAGE and
@@ -86,7 +88,9 @@ export default function App(): JSX.Element {
         setLoaded(true)
       }
     )
+    void api.getUpdateState().then(setUpdate)
     const offs = [
+      api.onUpdateState(setUpdate),
       api.onLibraryChanged(setGames),
       api.onCollectionsChanged(setCollections),
       api.onRunningChanged((ids) => setRunning(new Set(ids))),
@@ -105,6 +109,12 @@ export default function App(): JSX.Element {
     if (patch.steamGridDbKey === undefined) setSettings((s) => ({ ...s, ...patch }))
     setSettings(await api.setSettings(patch))
   }, [])
+
+  /** Restart to update, after a warning if a game is running (its play time would be lost). */
+  const restartToUpdate = useCallback(() => {
+    if (running.size > 0) setConfirmRestart(true)
+    else api.installUpdate()
+  }, [running])
 
   const hiddenPlatforms = useMemo(() => new Set(prefs.hiddenPlatforms), [prefs.hiddenPlatforms])
   const matcher = useMemo(() => buildMatcher(query), [query])
@@ -218,7 +228,7 @@ export default function App(): JSX.Element {
 
   return (
     <div className="app window" data-card-size={settings.cardSize ?? 'medium'}>
-      <TitleBar />
+      <TitleBar update={update} onRestart={restartToUpdate} />
 
       <div className="workspace">
         <Sidebar
@@ -251,7 +261,15 @@ export default function App(): JSX.Element {
 
         <main className="content sunken">
           {!loaded ? null : onSettingsPage ? (
-            <SettingsPage settings={settings} games={games} onChangeSettings={changeSettings} onDeleteGames={deleteGames} run={run} />
+            <SettingsPage
+              settings={settings}
+              games={games}
+              update={update}
+              onRestart={restartToUpdate}
+              onChangeSettings={changeSettings}
+              onDeleteGames={deleteGames}
+              run={run}
+            />
           ) : onCollectionsPage ? (
             <CollectionsPage
               collections={collections}
@@ -454,6 +472,24 @@ export default function App(): JSX.Element {
           Remove <b>{removeGame.name}</b> from your library?
           <br />
           The game itself stays installed; only its library entry, play time and images are removed.
+        </MessageBox>
+      )}
+
+      {confirmRestart && (
+        <MessageBox
+          title="Restart to update"
+          kind="warning"
+          confirmLabel="Restart now"
+          onClose={() => setConfirmRestart(false)}
+          onConfirm={() => {
+            setConfirmRestart(false)
+            api.installUpdate()
+          }}
+        >
+          {running.size === 1 ? 'A game is' : `${running.size} games are`} still running. Restarting now won't record
+          {running.size === 1 ? ' its' : ' their'} play time for this session.
+          <br />
+          The update also installs by itself the next time you close Game Library.
         </MessageBox>
       )}
 

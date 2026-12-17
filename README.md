@@ -1,6 +1,6 @@
 # Game Library
 
-**[🌐 Visit the website](https://azarov204.github.io/GameLibrary-electron/)** · [⬇ Download](https://github.com/Azarov204/GameLibrary-electron/releases)
+**[🌐 Visit the website](https://azarov204.github.io/GameLibrary-electron/)** · [⬇ Download](https://github.com/Azarov204/GameLibrary-electron/releases/latest)
 
 A desktop library for your PC games, styled after Windows 95 (in modern colours, with light and dark modes). Runs on Windows and Linux.
 
@@ -25,7 +25,19 @@ npm run dist:win    # Windows: NSIS installer + portable .exe, in dist/
 npm run dist:linux  # Linux: AppImage + tar.gz, in dist/
 ```
 
-Build each platform on that platform (or in CI): Linux packages are best built on Linux or WSL.
+Build each platform on that platform (or in CI): Linux packages are best built on Linux or WSL. The app icon is `build/icon.png`.
+
+## Releasing
+
+Releases are built and published by GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)): it builds the Windows installer, the portable .exe, the AppImage and the tar.gz, then creates a GitHub Release with them attached.
+
+1. In [CHANGELOG.md](CHANGELOG.md), move the notes under **Unreleased** into a new section for the version, e.g. `## [0.2.0]`. Set the same `"version"` in `package.json`. Commit and push.
+2. On GitHub, open **Actions → Release → Run workflow**, type the version (e.g. `0.2.0`) and click **Run workflow**. Alternatively, push a tag such as `v0.2.0`.
+3. After about 10 minutes the release appears under [Releases](https://github.com/Azarov204/GameLibrary-electron/releases). Its notes include a download table and that version's changelog section.
+
+Each release also carries `latest.yml`, `latest-linux.yml` and `.blockmap` files: the app's auto-updater reads these, so leave them attached. Installed copies pick up the new version within a few hours, or right away from **Check for updates**.
+
+A version with a dash, such as `0.3.0-beta.1`, is published as a pre-release, so it is not offered as the latest download or as an update to people on a normal version. Every past version stays on the Releases page for anyone who needs it.
 
 ## Features
 
@@ -47,6 +59,7 @@ Build each platform on that platform (or in CI): Linux packages are best built o
 - **Add games**: pick one executable, or scan a folder. A scan finds every executable and scores how likely each one is the game (engine files next to it, name matching its folder, file size, installer/crash-handler/updater names, and so on), then pre-selects the best match in each game folder. Hover the Match bar to see why. You can rename each game and change its launcher before adding.
 - **Automatic details and artwork**: after a game is added, it is looked up on the Steam store (public endpoints, no API key) for its release date, description, developer, publisher, genres and achievement count, plus its icon, logo, hero image and cover. Artwork comes from Steam's CDN first, then SteamGridDB if you enter a free SteamGridDB API key under **Settings > Artwork**, then the store page's banner (hero) or the executable's icon. Steam games are matched exactly by app id, read from the Steam library on disk; other games are matched by name. If a game isn't found, rename it to its Steam store name in Settings and use **Fetch details**. Games not sold on Steam are not found; they get the icon from their executable.
 - **Play time tracking**: launching a game from the app records the session length and last-played date.
+- **Automatic updates**: the app checks GitHub Releases at startup and every 6 hours (this can be turned off in Settings > Data & About). The Windows installer and the AppImage download the new version in the background and show **Restart to update** in the title bar; if you don't restart, it installs when the app closes. The portable .exe and the tar.gz can't replace themselves, so they show that a new version is available and link to it. Pre-releases are only offered to people already on a pre-release.
 
 ## Where data lives
 
@@ -71,6 +84,7 @@ src/
     launcher.ts          starting/stopping games, play time
     metadata.ts          Steam store lookups for details and artwork
     steamgriddb.ts       SteamGridDB artwork (optional API key)
+    updater.ts           update checks and installs via GitHub Releases
     icons.ts             icon from a game's executable
   preload/index.ts       exposes window.api to the UI
   renderer/              React UI

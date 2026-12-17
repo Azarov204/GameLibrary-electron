@@ -6,6 +6,8 @@
   "main": "./out/main/index.js",
   "author": "Game Library",
   "license": "MIT",
+  "repository": "github:Azarov204/GameLibrary-electron",
+  "homepage": "https://azarov204.github.io/GameLibrary-electron/",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev --watch",
@@ -14,8 +16,8 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
-    "dist:win": "npm run build && electron-builder --win",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -33,5 +35,8 @@
   "allowScripts": {
     "electron-winstaller@5.4.0": true,
     "electron@45.7.0": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

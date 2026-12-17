@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AppInfo, CardSize, Game, Settings, ThemeMode } from '@shared/types'
+import type { AppInfo, CardSize, Game, Settings, ThemeMode, UpdateState } from '@shared/types'
 import { imageUrl, platformLabel } from '@shared/types'
 import { errorMessage, formatRelativeDate, hueFromString } from '../lib/format'
 import { Button } from './win95'
@@ -17,6 +17,9 @@ const TABS: { id: Tab; label: string }[] = [
 interface Props {
   settings: Settings
   games: Game[]
+  update: UpdateState | null
+  /** Restart and install the downloaded update (asks first if a game is running). */
+  onRestart: () => void
   onChangeSettings: (patch: Partial<Settings>) => Promise<void>
   /** Asks for confirmation, then deletes. Resolves true if the games were deleted. */
   onDeleteGames: (ids: string[]) => Promise<boolean>
@@ -51,7 +54,7 @@ export function SettingsPage(props: Props): JSX.Element {
           {tab === 'library' && <LibraryTab {...props} />}
           {tab === 'artwork' && <ArtworkTab {...props} />}
           {tab === 'delete' && <DeleteTab {...props} />}
-          {tab === 'data' && <DataTab run={props.run} />}
+          {tab === 'data' && <DataTab {...props} />}
         </div>
       </div>
     </div>
@@ -139,7 +142,7 @@ function LibraryTab({ settings, onChangeSettings, run }: Props): JSX.Element {
             checked={settings.fetchOnAdd !== false}
             onChange={(e) => void onChangeSettings({ fetchOnAdd: e.target.checked })}
           />
-          <span>Look up details, artwork and save folders automatically</span>
+          <span>Look up details and artwork automatically</span>
         </label>
       </Section>
       <Section title="When a game starts">
@@ -313,7 +316,7 @@ function GameIcon({ game }: { game: Game }): JSX.Element {
   )
 }
 
-function DataTab({ run }: { run: Props['run'] }): JSX.Element {
+function DataTab({ run, ...props }: Props): JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null)
   useEffect(() => {
     void window.api.getAppInfo().then(setInfo)
@@ -341,11 +344,81 @@ function DataTab({ run }: { run: Props['run'] }): JSX.Element {
         </div>
       </Section>
       <div className="settings-divider" />
+      <UpdatesSection {...props} run={run} />
+      <div className="settings-divider" />
       <Section title="About">
         <div className="settings-row-text">
           Game Library {info?.version ?? ''} (Electron {info?.electron ?? ''})
         </div>
       </Section>
     </div>
+  )
+}
+
+function updateStatusText(u: UpdateState): string {
+  const checked = u.checkedAt ? ` Last checked ${formatRelativeDate(u.checkedAt).toLowerCase()}.` : ''
+  switch (u.status) {
+    case 'disabled':
+      return 'Updates are checked in installed copies only, not while developing.'
+    case 'idle':
+      return 'Not checked yet.'
+    case 'checking':
+      return 'Checking for updates...'
+    case 'up-to-date':
+      return `Game Library is up to date.${checked}`
+    case 'available':
+      return u.canSelfUpdate
+        ? `Version ${u.version} is available, but it couldn't be downloaded${u.error ? `: ${u.error}` : '.'} You can download it from its release page.`
+        : `Version ${u.version} is available. This copy can't update itself, so download the new version from its release page.`
+    case 'downloading':
+      return `Downloading version ${u.version}... ${u.percent ?? 0}%`
+    case 'ready':
+      return `Version ${u.version} is ready. Restart to update now, or it installs the next time you close Game Library.`
+    case 'error':
+      return `Couldn't check for updates: ${u.error ?? 'unknown error'}`
+  }
+}
+
+function UpdatesSection({ settings, update, onRestart, onChangeSettings, run }: Props): JSX.Element {
+  const busy = update?.status === 'checking' || update?.status === 'downloading'
+  const disabled = !update || update.status === 'disabled'
+  return (
+    <Section
+      title="Updates"
+      text={
+        <>
+          You have version <b>{update?.currentVersion ?? '...'}</b>. {update ? updateStatusText(update) : ''}
+        </>
+      }
+    >
+      <div className="button-row-left">
+        {update?.status === 'ready' ? (
+          <Button variant="primary" onClick={onRestart}>
+            Restart to update
+          </Button>
+        ) : (
+          <Button disabled={disabled || busy} onClick={() => void run('Could not check for updates', () => window.api.checkForUpdates())}>
+            {update?.status === 'checking' ? 'Checking...' : 'Check for updates'}
+          </Button>
+        )}
+        {update?.status === 'available' && (
+          <Button variant="primary" onClick={() => window.api.openReleasePage()}>
+            Download {update.version}...
+          </Button>
+        )}
+        {(update?.status === 'ready' || update?.status === 'downloading') && (
+          <Button onClick={() => window.api.openReleasePage()}>What's new...</Button>
+        )}
+      </div>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={settings.autoUpdate !== false}
+          onChange={(e) => void onChangeSettings({ autoUpdate: e.target.checked })}
+        />
+        <span>Check for updates automatically (at startup and every few hours)</span>
+      </label>
+    </Section>
   )
 }

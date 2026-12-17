@@ -1,0 +1,176 @@
+# Builds the Windows and Linux installers and publishes them as a GitHub Release.
+#
+# Start a release either way:
+#   - On GitHub: Actions > Release > Run workflow, and type the version (e.g. 0.2.0).
+#   - From git:  push a tag such as v0.2.0.
+# A version with a dash (e.g. 0.3.0-beta.1) is published as a pre-release.
+# The release notes come from that version's section in CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 0.2.0 (add -beta.1 for a pre-release)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Work out the version
+        shell: bash
+        env:
+          INPUT: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then raw="$INPUT"; else raw="$GITHUB_REF_NAME"; fi
+          version="${raw#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$raw' is not a version like 1.2.3 or 1.2.3-beta.1"
+            exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Release v$version already exists. Pick a new version number."
+            exit 1
+          fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::warning::CHANGELOG.md has no '## [$version]' section, so the release notes will only list the commits."
+          fi
+          prerelease=false
+          [[ "$version" == *-* ]] && prerelease=true
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version (pre-release: $prerelease)"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: --win
+          - name: Linux
+            os: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set the app version
+        shell: bash
+        run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build the app
+        run: npm run build
+
+      - name: Package installers
+        run: npx electron-builder ${{ matrix.target }} --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          if-no-files-found: error
+          # latest*.yml and the blockmaps are what the app's auto-updater reads.
+          path: |
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.tar.gz
+            dist/*.blockmap
+            dist/latest*.yml
+
+  release:
+    name: Publish release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: installers-*
+          merge-multiple: true
+
+      - name: Write the release notes
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          # This version's section of CHANGELOG.md, without its heading.
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > changes.md
+          prev=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VERSION" | head -n1 || true)
+          {
+            echo "## Download"
+            echo
+            echo "| System | File | |"
+            echo "|---|---|---|"
+            echo "| Windows | [Game-Library-Setup-$VERSION.exe]($repo/releases/download/v$VERSION/Game-Library-Setup-$VERSION.exe) | Installer (recommended) |"
+            echo "| Windows | [Game-Library-$VERSION-Portable.exe]($repo/releases/download/v$VERSION/Game-Library-$VERSION-Portable.exe) | No install, just run it |"
+            echo "| Linux | [Game-Library-$VERSION-x86_64.AppImage]($repo/releases/download/v$VERSION/Game-Library-$VERSION-x86_64.AppImage) | Make it executable, then run it |"
+            echo "| Linux | [Game-Library-$VERSION-x64.tar.gz]($repo/releases/download/v$VERSION/Game-Library-$VERSION-x64.tar.gz) | Archive |"
+            echo
+            echo "Windows may show a SmartScreen warning because the app isn't code-signed yet: click **More info**, then **Run anyway**."
+            echo
+            if [ -s changes.md ]; then
+              echo "## What's changed"
+              cat changes.md
+              echo
+            fi
+            if [ -n "$prev" ]; then
+              echo "**All commits:** [$prev...v$VERSION]($repo/compare/$prev...v$VERSION)"
+            fi
+          } > notes.md
+          cat notes.md
+
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease) || flags+=(--latest)
+          gh release create "v$VERSION" assets/* \
+            --title "Game Library $VERSION" \
+            --notes-file notes.md \
+            --target "$GITHUB_SHA" \
+            "${flags[@]}"

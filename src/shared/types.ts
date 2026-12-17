@@ -115,6 +115,8 @@ export interface Settings {
   minimizeOnLaunch?: boolean
   /** Look up details, artwork and save folders when games are added (default on). */
   fetchOnAdd?: boolean
+  /** Check GitHub Releases for new versions at startup and every few hours (default on). */
+  autoUpdate?: boolean
   /** Optional personal SteamGridDB API key, the second source for artwork after Steam. */
   steamGridDbKey?: string
   /** Set once games added before logos, Steam icons and save folders existed have been looked up again. */
@@ -144,6 +146,29 @@ export interface AppInfo {
 }
 
 export type DataFolder = 'data' | 'backups'
+
+/**
+ * - disabled: a development build, which never checks
+ * - available: a newer version exists; builds that update themselves move on to downloading
+ * - ready: downloaded, waiting for Restart to update (or installed when the app quits)
+ */
+export type UpdateStatus = 'disabled' | 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'ready' | 'error'
+
+export interface UpdateState {
+  status: UpdateStatus
+  currentVersion: string
+  /** True for builds that download and install updates themselves: the Windows installer and the Linux AppImage. */
+  canSelfUpdate: boolean
+  /** The newer version, once one is found. */
+  version?: string
+  /** Download progress, 0-100. */
+  percent?: number
+  error?: string
+  /** ISO timestamp of the last finished check. */
+  checkedAt?: string
+  /** The newer version's release page, or the releases list. */
+  releaseUrl: string
+}
 
 export interface LaunchError {
   gameId: string
@@ -196,6 +221,13 @@ export interface LibraryApi {
   /** Opens SteamGridDB's API key page in the default browser. */
   openSteamGridDbKeyPage(): void
   setSettings(patch: Partial<Settings>): Promise<Settings>
+  getUpdateState(): Promise<UpdateState>
+  checkForUpdates(): Promise<UpdateState>
+  /** Restart now and install the downloaded update. */
+  installUpdate(): void
+  /** Open the newer version's release page in the browser. */
+  openReleasePage(): void
+  onUpdateState(cb: (state: UpdateState) => void): () => void
   windowControl(action: WindowAction): void
   onLibraryChanged(cb: (games: Game[]) => void): () => void
   onRunningChanged(cb: (ids: string[]) => void): () => void

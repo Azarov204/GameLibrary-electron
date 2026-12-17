@@ -8,6 +8,7 @@ import { IMAGE_KINDS, isPlatformId } from '@shared/types'
 import type { LibraryStore } from './store'
 import type { GameLauncher } from './launcher'
 import type { MetadataService } from './metadata'
+import type { UpdateService } from './updater'
 import { inspectExecutable, scanFolder } from './scanner'
 import { checkSteamGridDbKey } from './steamgriddb'
 
@@ -15,6 +16,7 @@ interface Deps {
   store: LibraryStore
   launcher: GameLauncher
   metadata: MetadataService
+  updates: UpdateService
   getWindow: () => BrowserWindow | null
   broadcastLibrary: () => void
 }
@@ -36,7 +38,7 @@ function parseNewGame(raw: unknown): NewGameInput | null {
   return { name: r.name, executablePath: r.executablePath, platform: r.platform }
 }
 
-export function registerIpc({ store, launcher, metadata, getWindow, broadcastLibrary }: Deps): void {
+export function registerIpc({ store, launcher, metadata, updates, getWindow, broadcastLibrary }: Deps): void {
   const openDialog = async (options: OpenDialogOptions): Promise<string | null> => {
     const win = getWindow()
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -236,6 +238,11 @@ export function registerIpc({ store, launcher, metadata, getWindow, broadcastLib
 
   // A fixed address, never one supplied by the renderer.
   ipcMain.on('open:steamgriddb-key-page', () => void shell.openExternal('https://www.steamgriddb.com/profile/preferences/api'))
+
+  ipcMain.handle('update:state', () => updates.getState())
+  ipcMain.handle('update:check', () => updates.check())
+  ipcMain.on('update:install', () => updates.install())
+  ipcMain.on('update:open-release', () => updates.openReleasePage())
 
   ipcMain.on('window:control', (e, action: WindowAction) => {
     const win = BrowserWindow.fromWebContents(e.sender)

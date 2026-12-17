@@ -441,6 +441,7 @@ export class LibraryStore {
     if (patch.cardSize && (CARD_SIZES as readonly string[]).includes(patch.cardSize)) s.cardSize = patch.cardSize
     if (typeof patch.minimizeOnLaunch === 'boolean') s.minimizeOnLaunch = patch.minimizeOnLaunch
     if (typeof patch.fetchOnAdd === 'boolean') s.fetchOnAdd = patch.fetchOnAdd
+    if (typeof patch.autoUpdate === 'boolean') s.autoUpdate = patch.autoUpdate
     if (typeof patch.gamesFolder === 'string') {
       if (patch.gamesFolder) s.gamesFolder = resolve(patch.gamesFolder)
       else delete s.gamesFolder

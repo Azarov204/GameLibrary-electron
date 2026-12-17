@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Collection, Game, LaunchError, LibraryApi } from '../shared/types'
+import type { Collection, Game, LaunchError, LibraryApi, UpdateState } from '../shared/types'
 
 function subscribe<T>(channel: string) {
   return (cb: (payload: T) => void): (() => void) => {
@@ -43,6 +43,11 @@ const api: LibraryApi = {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   openSteamGridDbKeyPage: () => ipcRenderer.send('open:steamgriddb-key-page'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+  getUpdateState: () => ipcRenderer.invoke('update:state'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  openReleasePage: () => ipcRenderer.send('update:open-release'),
+  onUpdateState: subscribe<UpdateState>('update:state-changed'),
   windowControl: (action) => ipcRenderer.send('window:control', action),
   onLibraryChanged: subscribe<Game[]>('library:changed'),
   onRunningChanged: subscribe<string[]>('game:running-changed'),
