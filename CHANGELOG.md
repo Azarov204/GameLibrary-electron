@@ -8,10 +8,6 @@ a **major** change (1.0.0 → 2.0.0) breaks something, a **minor** change (0.1.0
 
 ## [Unreleased]
 
-### Added
-- Automatic updates. The Windows installer and the Linux AppImage download new versions in the background and offer **Restart to update** in the title bar; otherwise the update installs when you close the app. The portable .exe and the tar.gz tell you when a new version is out.
-- Settings > Data & About has an Updates section with **Check for updates** and a setting to turn automatic checks off.
-
 ## [0.1.0]
 
 The first release.
@@ -30,3 +26,5 @@ The first release.
 - Play time tracking.
 - Automatic backups of the library.
 - Light and dark themes in a Windows 95 style.
+- Automatic updates. The Windows installer and the Linux AppImage download new versions in the background and offer **Restart to update** in the title bar; otherwise the update installs when you close the app. The portable .exe and the tar.gz tell you when a new version is out.
+- Settings > Data & About has an Updates section with **Check for updates** and a setting to turn automatic checks off.
